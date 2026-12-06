@@ -1,0 +1,47 @@
+name: Build Theo Vong iOS (.ipa)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+
+    steps:
+      - name: Tải mã nguồn
+        uses: actions/checkout@v4
+
+      - name: Cài đặt XcodeGen
+        run: brew install xcodegen
+
+      - name: Tạo project Xcode
+        run: xcodegen generate
+
+      - name: Biên dịch ứng dụng iOS (không cần tài khoản trả phí)
+        run: |
+          xcodebuild \
+            -project TheoVong.xcodeproj \
+            -scheme TheoVong \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            build
+
+      - name: Đóng gói file TheoVong.ipa
+        run: |
+          mkdir -p Payload
+          cp -r build/Build/Products/Release-iphoneos/TheoVong.app Payload/
+          zip -r TheoVong.ipa Payload
+
+      - name: Tải file TheoVong.ipa lên để download
+        uses: actions/upload-artifact@v4
+        with:
+          name: TheoVong-iOS-IPA
+          path: TheoVong.ipa
+          retention-days: 90

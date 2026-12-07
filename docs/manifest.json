@@ -1,0 +1,18 @@
+{
+  "name": "Theo Vong",
+  "short_name": "Theo Vong",
+  "description": "Trợ lý cá nhân Sai vặt, Lịch trình, Kế hoạch, Media và Tài khoản MXH",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icon.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

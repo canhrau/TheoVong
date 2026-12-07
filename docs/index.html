@@ -1,0 +1,1074 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Theo Vong</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icon.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Theo Vong" />
+  <meta name="theme-color" content="#000000" />
+  <style>
+    :root {
+      --bg: #000000;
+      --surface: #161618;
+      --elevated: #202023;
+      --border: rgba(255, 255, 255, 0.09);
+      --green: #1DB954;
+      --green-muted: rgba(29, 185, 84, 0.16);
+      --amber: #faba2e;
+      --amber-muted: rgba(250, 186, 46, 0.16);
+      --danger: #f24752;
+      --text: #ffffff;
+      --muted: #9e9ea6;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+    }
+    #app {
+      display: flex; flex-direction: column; height: 100dvh; max-width: 520px; margin: 0 auto; position: relative;
+      padding-top: env(safe-area-inset-top);
+    }
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 12px 16px 10px; background: var(--bg); flex-shrink: 0;
+    }
+    .topbar h1 { margin: 0; font-size: 24px; font-weight: 700; letter-spacing: -0.4px; }
+    .icon-btn {
+      width: 36px; height: 36px; border-radius: 50%; border: none;
+      background: var(--elevated); color: var(--text);
+      display: inline-flex; align-items: center; justify-content: center;
+      font-size: 16px; cursor: pointer; flex-shrink: 0;
+    }
+    .icon-btn:active { opacity: 0.7; transform: scale(0.95); }
+    .flip-x { display: inline-block; transform: scaleX(-1); }
+    #main {
+      flex: 1; overflow-y: auto; padding: 4px 16px 96px;
+      -webkit-overflow-scrolling: touch;
+    }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 14px; margin-bottom: 10px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
+    }
+    .pill.active, .btn-green {
+      background: var(--green); color: #000000; border-color: var(--green); font-weight: 700;
+    }
+    .badge-green {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: var(--green-muted); color: var(--green);
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .badge-amber {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: var(--amber-muted); color: var(--amber);
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .btn {
+      width: 100%; padding: 12px 16px; border-radius: 999px; border: none;
+      font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .btn-dark { background: var(--elevated); color: var(--text); }
+    .btn-danger { background: rgba(242,71,82,0.16); color: var(--danger); }
+    .tabbar {
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      background: #000000; border-top: 1px solid var(--border);
+      padding: 8px 4px calc(8px + env(safe-area-inset-bottom));
+      flex-shrink: 0;
+    }
+    .tab-btn {
+      background: none; border: none; color: #8e8e93;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-size: 11px; font-weight: 600; cursor: pointer; padding: 2px 0;
+    }
+    .tab-btn.active { color: var(--green); }
+    .tab-btn svg { width: 22px; height: 22px; }
+    .fab {
+      position: absolute; right: 18px; bottom: calc(74px + env(safe-area-inset-bottom));
+      width: 54px; height: 54px; border-radius: 50%; border: none;
+      background: var(--green); color: #000; font-size: 28px; font-weight: 700;
+      box-shadow: 0 8px 24px rgba(29,185,84,0.35); cursor: pointer;
+      display: flex; align-items: center; justify-content: center; z-index: 5;
+    }
+    .chat-bar {
+      position: absolute; left: 0; right: 0; bottom: calc(60px + env(safe-area-inset-bottom));
+      background: var(--surface); border-top: 1px solid var(--border);
+      padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; z-index: 6;
+    }
+    .chat-row { display: flex; align-items: center; gap: 7px; }
+    .chat-input {
+      flex: 1; background: var(--elevated); color: var(--text); border: none;
+      border-radius: 20px; padding: 10px 14px; font-size: 14px; outline: none;
+    }
+    .bubble {
+      max-width: 86%; padding: 10px 14px; border-radius: 18px;
+      font-size: 14px; line-height: 1.45; white-space: pre-line; word-break: break-word;
+    }
+    .bubble.user { background: var(--green); color: #000; font-weight: 500; align-self: flex-end; }
+    .bubble.ai { background: var(--elevated); color: #fff; align-self: flex-start; }
+    .overlay {
+      position: fixed; inset: 0; background: #000; z-index: 50;
+      display: flex; flex-direction: column; max-width: 520px; margin: 0 auto;
+      padding-top: env(safe-area-inset-top);
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .overlay.hidden { display: none; }
+    .overlay-header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 14px 16px; border-bottom: 1px solid var(--border); font-weight: 700;
+    }
+    .overlay-body { flex: 1; overflow-y: auto; padding: 16px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    .field input, .field textarea, .field select {
+      width: 100%; background: var(--elevated); color: #fff;
+      border: 1px solid var(--border); border-radius: 12px;
+      padding: 11px 12px; font-size: 14px; outline: none; font-family: inherit;
+    }
+    .h-scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+    .h-scroll::-webkit-scrollbar { display: none; }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .toast {
+      position: fixed; bottom: calc(86px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      background: var(--green); color: #000; font-size: 12px; font-weight: 700;
+      padding: 9px 16px; border-radius: 999px; z-index: 90; display: none; white-space: nowrap;
+    }
+    .pin-grid { display: grid; grid-template-columns: repeat(3, 72px); gap: 16px; justify-content: center; }
+    .pin-key {
+      width: 72px; height: 72px; border-radius: 50%; border: 1px solid var(--border);
+      background: var(--surface); color: #fff; font-size: 24px; font-weight: 600; cursor: pointer;
+    }
+    .pin-key:active { background: var(--elevated); }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div class="topbar">
+      <h1 id="pageTitle">Sai vặt</h1>
+      <div style="display:flex;gap:10px;">
+        <button class="icon-btn" onclick="openSearch()" aria-label="Tìm kiếm">🔍</button>
+        <button class="icon-btn" onclick="openSettings()" aria-label="Cài đặt">⚙️</button>
+      </div>
+    </div>
+
+    <div id="main"></div>
+
+    <button id="fab" class="fab" onclick="openQuickAdd()">+</button>
+
+    <div id="chatBar" class="chat-bar" style="display:none;">
+      <div id="pendingAtts" class="h-scroll" style="display:none;padding-bottom:2px;"></div>
+      <div class="chat-row">
+        <button class="icon-btn" onclick="document.getElementById('chatMediaFile').click()" title="Ảnh/Video">🖼️</button>
+        <button class="icon-btn" onclick="document.getElementById('chatDocFile').click()" title="File">📎</button>
+        <input id="chatInput" class="chat-input" type="text" placeholder="Nhắn Sai vặt hoặc gửi ảnh/file..." onkeydown="if(event.key==='Enter')sendChat()" />
+        <button class="icon-btn" style="background:var(--green);color:#000;font-weight:800;" onclick="sendChat()">↑</button>
+      </div>
+    </div>
+
+    <nav class="tabbar">
+      <button class="tab-btn" data-tab="schedule" onclick="switchTab('schedule')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="18" rx="3"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+        <span>Lịch</span>
+      </button>
+      <button class="tab-btn" data-tab="plans" onclick="switchTab('plans')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+        <span>Kế hoạch</span>
+      </button>
+      <button class="tab-btn" data-tab="assistant" onclick="switchTab('assistant')">
+        <svg fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+        <span>Sai vặt</span>
+      </button>
+      <button class="tab-btn" data-tab="media" onclick="switchTab('media')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="16" rx="3"/><polygon points="10 9 15 12 10 15 10 9" fill="currentColor"/></svg>
+        <span>Media</span>
+      </button>
+      <button class="tab-btn" data-tab="socials" onclick="switchTab('socials')">
+        <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-3.92 7.94"/></svg>
+        <span>MXH</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="overlay" class="overlay hidden"></div>
+  <div id="toast" class="toast"></div>
+
+  <!-- Hidden file inputs -->
+  <input id="chatMediaFile" type="file" accept="image/*,video/*" multiple hidden onchange="onChatFiles(event,'media')" />
+  <input id="chatDocFile" type="file" accept=".csv,.txt,.json,.md,.pdf" hidden onchange="onChatFiles(event,'doc')" />
+  <input id="mediaUploadInput" type="file" accept="image/*" multiple hidden onchange="onIdeaMediaUpload(event)" />
+  <input id="restoreFileInput" type="file" accept=".json" hidden onchange="onRestoreBackup(event)" />
+
+  <script>
+    const STORAGE_KEY = 'theovong_pwa_store_v1';
+    const VN_HOLIDAYS = {
+      '1-1': { title: 'Tết Dương lịch (Nghỉ lễ)', pub: true },
+      '2-14': { title: 'Lễ Tình nhân (Valentine)', pub: false },
+      '2-17': { title: 'Mùng 1 Tết Nguyên Đán (Nghỉ lễ)', pub: true },
+      '3-8': { title: 'Quốc tế Phụ nữ 8/3', pub: false },
+      '4-26': { title: 'Giỗ Tổ Hùng Vương 10/3 ÂL (Nghỉ lễ)', pub: true },
+      '4-30': { title: 'Giải phóng miền Nam 30/4 (Nghỉ lễ)', pub: true },
+      '5-1': { title: 'Quốc tế Lao động 1/5 (Nghỉ lễ)', pub: true },
+      '6-1': { title: 'Quốc tế Thiếu nhi 1/6', pub: false },
+      '9-2': { title: 'Quốc khánh 2/9 (Nghỉ lễ)', pub: true },
+      '9-25': { title: 'Tết Trung Thu 15/8 ÂL', pub: false },
+      '10-20': { title: 'Ngày Phụ nữ Việt Nam 20/10', pub: false },
+      '11-20': { title: 'Ngày Nhà giáo Việt Nam 20/11', pub: false },
+      '12-24': { title: 'Đêm Giáng sinh', pub: false },
+      '12-25': { title: 'Lễ Giáng sinh (Noel)', pub: false }
+    };
+
+    const today = new Date();
+    const pad = (n) => String(n).padStart(2, '0');
+    const todayISO = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
+
+    function defaultData() {
+      return {
+        apiKey: '',
+        model: 'gemini-3.5-flash-lite',
+        lockEnabled: false,
+        pin: '',
+        profile: {
+          name: '', age: '', job: '', location: '',
+          relationship: 'Độc thân', partnerName: '', anniversary: '', partnerBirthday: '',
+          styleNote: ''
+        },
+        schedules: [
+          { id: Date.now(), date: todayISO, time: '20:00', category: 'Cá nhân', repeat: 'Không lặp', title: 'Lên kế hoạch nội dung tuần này', note: 'Chọn 3 ý tưởng ưu tiên nhất', done: false }
+        ],
+        plans: [
+          {
+            id: Date.now()+1, type: 'Kế hoạch', pinned: true, title: 'Khởi động kênh cá nhân',
+            content: 'Mục tiêu đăng đều 3 clip mỗi tuần.',
+            checklist: [
+              { text: 'Chuẩn bị 5 ý tưởng đầu tiên', done: true },
+              { text: 'Cập nhật bio & link MXH', done: false }
+            ]
+          }
+        ],
+        mediaIdeas: [
+          { id: Date.now()+2, platform: 'TikTok', status: 'Ý tưởng', title: 'Một ngày làm việc tối giản', hook: '3 thói quen giúp làm việc nhanh gấp đôi', script: '', refUrl: '', images: [] }
+        ],
+        socials: [
+          { id: Date.now()+3, platform: 'Instagram', name: 'Instagram Cá Nhân', username: '@instagram', url: 'https://www.instagram.com/instagram', loginMethod: 'Email', emailOrPhone: '', linkedProvider: 'Google', linkedAccountName: '', password: '', note: '' }
+        ],
+        messages: [
+          { isUser: false, text: 'Ê bro, Sai vặt đây! Dán Gemini API Key miễn phí trong Cài đặt (⚙️) để bật full công lực Marketeer Gen Z — hỏi lịch, ném ảnh vào Media, đồng bộ file hay chém gió gì cũng cân hết!' }
+        ]
+      };
+    }
+
+    let db = (() => {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return Object.assign(defaultData(), JSON.parse(raw));
+      } catch (e) {}
+      return defaultData();
+    })();
+
+    const ui = {
+      tab: 'assistant',
+      calMode: 'week',
+      selectedDate: todayISO,
+      calMonth: today.getMonth() + 1,
+      calYear: today.getFullYear(),
+      mediaFilter: 'Tất cả',
+      showPass: {},
+      pendingAtts: [],
+      isSending: false,
+      uploadingMediaId: null,
+      unlocked: !db.lockEnabled
+    };
+
+    function saveDB() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
+      catch (e) { toast('Bộ nhớ đầy, hãy xóa bớt ảnh lớn!'); }
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg; el.style.display = 'block';
+      clearTimeout(window._tt);
+      window._tt = setTimeout(() => el.style.display = 'none', 2000);
+    }
+
+    function esc(s) {
+      return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function switchTab(t) {
+      ui.tab = t;
+      const titles = { schedule:'Lịch trình', plans:'Kế hoạch', assistant:'Sai vặt', media:'Media', socials:'Tài khoản MXH' };
+      document.getElementById('pageTitle').textContent = titles[t];
+      document.getElementById('fab').style.display = t === 'assistant' ? 'none' : 'flex';
+      document.getElementById('chatBar').style.display = t === 'assistant' ? 'flex' : 'none';
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
+      render();
+    }
+
+    function occursOn(item, iso) {
+      if (!item.date) return false;
+      const [, im, id] = item.date.split('-').map(Number);
+      const [, tm, td] = iso.split('-').map(Number);
+      if (item.repeat === 'Hàng ngày') return iso >= item.date;
+      if (item.repeat === 'Hàng tuần') {
+        const d1 = new Date(item.date + 'T00:00:00');
+        const d2 = new Date(iso + 'T00:00:00');
+        return iso >= item.date && d1.getDay() === d2.getDay();
+      }
+      if (item.repeat === 'Hàng năm') return im === tm && id === td;
+      return item.date === iso;
+    }
+
+    function render() {
+      const main = document.getElementById('main');
+      if (ui.tab === 'assistant') renderAssistant(main);
+      else if (ui.tab === 'schedule') renderSchedule(main);
+      else if (ui.tab === 'plans') renderPlans(main);
+      else if (ui.tab === 'media') renderMedia(main);
+      else if (ui.tab === 'socials') renderSocials(main);
+    }
+
+    // ==================== 1. SAI VẶT ====================
+    function renderAssistant(main) {
+      const hasKey = !!db.apiKey.trim();
+      main.innerHTML = `
+        <div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;">
+          <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);">
+            <span style="width:8px;height:8px;border-radius:50%;background:${hasKey?'var(--green)':'var(--amber)'};"></span>
+            <span>${hasKey ? 'Gemini AI đã kết nối (' + esc(db.model) + ')' : 'Chế độ offline — Dán API Key trong Cài đặt'}</span>
+          </div>
+          ${!hasKey ? '<button class="pill active" style="padding:4px 10px;font-size:11px;" onclick="openSettings()">Dán Key</button>' : ''}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:64px;">
+          ${db.messages.map(m => `
+            <div style="display:flex;flex-direction:column;align-items:${m.isUser?'flex-end':'flex-start'};gap:5px;">
+              ${m.att ? `<span class="pill" style="font-size:11px;padding:3px 9px;">📎 ${esc(m.att)}</span>` : ''}
+              <div class="bubble ${m.isUser?'user':'ai'}">${esc(m.text)}</div>
+              ${m.action ? `<span class="badge-green">✓ ${esc(m.action)}</span>` : ''}
+            </div>
+          `).join('')}
+          ${ui.isSending ? '<div style="font-size:12px;color:var(--muted);padding:4px;">Sai vặt đang nghĩ...</div>' : ''}
+        </div>
+      `;
+      renderPendingAtts();
+      main.scrollTop = main.scrollHeight;
+    }
+
+    function renderPendingAtts() {
+      const box = document.getElementById('pendingAtts');
+      if (!ui.pendingAtts.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+      box.style.display = 'flex';
+      box.innerHTML = ui.pendingAtts.map((a, i) => `
+        <span class="pill" style="font-size:11px;padding:4px 10px;">
+          ${a.isImage ? '🖼️' : '📄'} ${esc(a.name)}
+          <span onclick="ui.pendingAtts.splice(${i},1);renderPendingAtts()" style="margin-left:4px;color:var(--muted);">✕</span>
+        </span>
+      `).join('');
+    }
+
+    function onChatFiles(e, kind) {
+      const files = Array.from(e.target.files || []);
+      files.forEach(file => {
+        if (kind === 'media' && file.type.startsWith('image/')) {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const dataUrl = reader.result;
+            const b64 = dataUrl.split(',')[1];
+            ui.pendingAtts.push({ name: file.name, mime: file.type, isImage: true, dataUrl, b64 });
+            renderPendingAtts();
+          };
+          reader.readAsDataURL(file);
+        } else {
+          const reader = new FileReader();
+          reader.onload = () => {
+            ui.pendingAtts.push({ name: file.name, mime: 'text/plain', isImage: false, text: String(reader.result || '').slice(0, 12000) });
+            renderPendingAtts();
+          };
+          reader.readAsText(file);
+        }
+      });
+      e.target.value = '';
+    }
+
+    async function sendChat() {
+      const inp = document.getElementById('chatInput');
+      const text = inp.value.trim();
+      const atts = [...ui.pendingAtts];
+      if ((!text && !atts.length) || ui.isSending) return;
+      inp.value = '';
+      ui.pendingAtts = [];
+      const attNames = atts.length ? atts.map(a => a.name).join(', ') : null;
+      db.messages.push({ isUser: true, text: text || '(Đã gửi tệp đính kèm)', att: attNames });
+      ui.isSending = true;
+      saveDB(); render();
+
+      let replyMsg;
+      if (db.apiKey.trim()) {
+        try {
+          replyMsg = await callGeminiAI(text, atts);
+        } catch (err) {
+          replyMsg = offlineHandle(text, atts);
+          replyMsg.text += `\n\n(Lỗi kết nối Gemini: ${err.message})`;
+        }
+      } else {
+        replyMsg = offlineHandle(text, atts);
+      }
+
+      ui.isSending = false;
+      db.messages.push(replyMsg);
+      saveDB(); render();
+    }
+
+    async function callGeminiAI(userText, atts) {
+      const p = db.profile;
+      const scheduleTxt = db.schedules.slice(0, 30).map(s => `- ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.repeat}) ${s.title}`).join('\n') || '(Trống)';
+      const planTxt = db.plans.slice(0, 15).map(x => `- ${x.title}: ${x.checklist.filter(c=>!c.done).map(c=>c.text).join(', ')}`).join('\n') || '(Trống)';
+      const mediaTxt = db.mediaIdeas.slice(0, 20).map(v => `- [${v.platform} • ${v.status}] ${v.title}`).join('\n') || '(Trống)';
+      const socialTxt = db.socials.slice(0, 15).map(a => `- ${a.platform}: ${a.name} (${a.username})`).join('\n') || '(Trống)';
+
+      const systemPrompt = `Bạn tên "Sai vặt" — trợ lý cá nhân kiêm Marketeer/Content Strategist trong app "Theo Vong".
+TÍNH CÁCH: Hài hước, dí dỏm, thẳng thắn như bạn thân (không thảo mai), am hiểu slang Gen Z & Gen A (slay, flop, no cap, delulu, let him cook, aura, rizz, xu cà na, keo lỳ, hết cứu, 10 điểm không có nhưng...). Học theo văn phong và ghi chú cá nhân của chủ nhân.
+QUY TẮC 4 NHÓM Ý ĐỊNH:
+1. HỎI/XEM dữ liệu ("xem lịch tuần tới", "hôm nay bận gì không"): Đọc từ DỮ LIỆU THẬT bên dưới và trả lời, TUYỆT ĐỐI để "actions": [].
+2. THÊM/LƯU/ĐỒNG BỘ ("nhắc mình...", "ném vào ý tưởng", "đồng bộ vào lịch", "tạo plan"): Trả về action trong "actions".
+3. CẬP NHẬT HỒ SƠ ("đổi công việc...", "có người yêu rồi"): Trả về "update_profile".
+4. TRÒ CHUYỆN / GÓP Ý MARKETEER: Để "actions": [].
+
+BẮT BUỘC trả về JSON hợp lệ (không bọc \`\`\`json):
+{"reply":"...","actions":[{"type":"add_schedule"|"add_plan"|"add_video_idea"|"update_profile","title":"...","note":"...","date":"YYYY-MM-DD","time":"HH:mm","repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
+
+Hôm nay: ${todayISO}.
+Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.job}, Khu vực=${p.location}, Quan hệ=${p.relationship}, Kỷ niệm=${p.anniversary}, Ghi chú cá nhân=${p.styleNote}.
+[LỊCH]:\n${scheduleTxt}\n[KẾ HOẠCH]:\n${planTxt}\n[MEDIA]:\n${mediaTxt}\n[KÊNH MXH]:\n${socialTxt}`;
+
+      const contents = db.messages.slice(-9, -1).map(m => ({
+        role: m.isUser ? 'user' : 'model',
+        parts: [{ text: m.text }]
+      }));
+
+      let fullText = userText || 'Hãy xem tệp đính kèm và xử lý giúp mình.';
+      const parts = [];
+      for (const a of atts) {
+        if (a.text) fullText += `\n\n[Tệp ${a.name}]:\n${a.text}`;
+        if (a.b64) parts.push({ inlineData: { mimeType: a.mime, data: a.b64 } });
+      }
+      parts.unshift({ text: fullText });
+      contents.push({ role: 'user', parts });
+
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${db.model}:generateContent?key=${encodeURIComponent(db.apiKey.trim())}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: systemPrompt }] },
+          contents,
+          generationConfig: { responseMimeType: 'application/json' }
+        })
+      });
+      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      const json = await resp.json();
+      const raw = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+      const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
+      const actionSummary = runActions(parsed.actions || [], atts);
+      return { isUser: false, text: parsed.reply || raw, action: actionSummary };
+    }
+
+    function runActions(actions, atts) {
+      if (!actions.length) return null;
+      const logs = [];
+      const imgs = atts.filter(a => a.isImage && a.dataUrl).map(a => a.dataUrl);
+      for (const a of actions) {
+        if (a.type === 'add_schedule') {
+          db.schedules.push({ id: Date.now()+Math.random(), date: a.date || todayISO, time: a.time || '09:00', category: 'Cá nhân', repeat: a.repeat || 'Không lặp', title: a.title || 'Lịch mới', note: a.note || '', done: false });
+          logs.push('Đã thêm lịch: ' + (a.title || 'Lịch mới'));
+        } else if (a.type === 'add_plan') {
+          db.plans.unshift({ id: Date.now()+Math.random(), type: 'Kế hoạch', pinned: false, title: a.title || 'Kế hoạch mới', content: a.note || '', checklist: (a.checklist||[]).map(t=>({text:t,done:false})) });
+          logs.push('Đã tạo kế hoạch');
+        } else if (a.type === 'add_video_idea') {
+          db.mediaIdeas.unshift({ id: Date.now()+Math.random(), platform: a.platform || 'TikTok', status: 'Ý tưởng', title: a.title || 'Ý tưởng mới', hook: a.hook || '', script: a.script || '', refUrl: '', images: imgs });
+          logs.push('Đã lưu vào Media' + (imgs.length ? ` (${imgs.length} ảnh)` : ''));
+        } else if (a.type === 'update_profile') {
+          if (a.profileName) db.profile.name = a.profileName;
+          if (a.profileAge) db.profile.age = a.profileAge;
+          if (a.profileJob) db.profile.job = a.profileJob;
+          if (a.profileLocation) db.profile.location = a.profileLocation;
+          if (a.profileRelationship) db.profile.relationship = a.profileRelationship;
+          if (a.profileStyleNote) db.profile.styleNote = a.profileStyleNote;
+          logs.push('Đã cập nhật Hồ sơ cá nhân');
+        }
+      }
+      return logs.length ? logs.join(' • ') : null;
+    }
+
+    function offlineHandle(text, atts) {
+      const l = text.toLowerCase();
+      const imgs = atts.filter(a => a.isImage && a.dataUrl).map(a => a.dataUrl);
+      if ((l.includes('xem') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
+        const lines = db.schedules.map(s => `${s.done?'✅':'•'} ${s.date} ${s.time} — ${s.title}`).join('\n');
+        return { isUser: false, text: db.schedules.length ? `Lịch hiện có của bạn đây:\n${lines}` : 'Lịch trống trơn nha bro, tranh thủ cook thêm content đi!' };
+      }
+      if (imgs.length && (l.includes('ý tưởng') || l.includes('ném') || l.includes('media'))) {
+        db.mediaIdeas.unshift({ id: Date.now(), platform: 'TikTok', status: 'Ý tưởng', title: text || 'Ý tưởng từ ảnh', hook: '', script: '', refUrl: '', images: imgs });
+        return { isUser: false, text: 'Chốt đơn! Đã ném ảnh của bạn thẳng vào mục Media rồi nhé.', action: `Đã lưu Media (${imgs.length} ảnh)` };
+      }
+      if (l.includes('nhắc') || l.includes('đặt lịch') || l.includes('thêm lịch')) {
+        db.schedules.push({ id: Date.now(), date: todayISO, time: '20:00', category: 'Cá nhân', repeat: 'Không lặp', title: text, note: '', done: false });
+        return { isUser: false, text: 'Ok đã ghim vào mục Lịch cho bạn rồi nha!', action: 'Đã thêm lịch trình' };
+      }
+      return { isUser: false, text: 'Nghe đây bro! Bạn vào Cài đặt (⚙️) dán Gemini API Key miễn phí để mình bật full công lực AI Marketeer + đọc file/ảnh chuẩn 100% nhé!' };
+    }
+
+    // ==================== 2. LỊCH (Tuần / Tháng / Năm + Lễ VN) ====================
+    function renderSchedule(main) {
+      const [, sm, sd] = ui.selectedDate.split('-').map(Number);
+      const hol = VN_HOLIDAYS[`${sm}-${sd}`];
+      const dayItems = db.schedules.filter(s => occursOn(s, ui.selectedDate)).sort((a,b) => a.time.localeCompare(b.time));
+
+      let html = `
+        <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--surface);padding:4px;border-radius:12px;margin-bottom:12px;">
+          ${[['week','Tuần'],['month','Tháng'],['year','Năm']].map(([k,lbl]) => `
+            <button onclick="ui.calMode='${k}';render()" style="border:none;border-radius:9px;padding:7px;font-size:12px;font-weight:700;cursor:pointer;background:${ui.calMode===k?'var(--green)':'transparent'};color:${ui.calMode===k?'#000':'var(--muted)'};">${lbl}</button>
+          `).join('')}
+        </div>
+      `;
+
+      if (ui.calMode === 'year') {
+        html += `
+          <div class="row" style="margin-bottom:12px;">
+            <button class="icon-btn" onclick="ui.calYear--;render()">‹</button>
+            <strong>Năm ${ui.calYear}</strong>
+            <button class="icon-btn" onclick="ui.calYear++;render()">›</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            ${Array.from({length:12},(_,i)=>i+1).map(m => {
+              const hc = Object.keys(VN_HOLIDAYS).filter(k => k.startsWith(m+'-')).length;
+              return `<div class="card" style="margin:0;cursor:pointer;" onclick="ui.calMonth=${m};ui.selectedDate='${ui.calYear}-${pad(m)}-01';ui.calMode='month';render()">
+                <div style="font-weight:700;font-size:13px;color:${m===ui.calMonth?'var(--green)':'#fff'};">Tháng ${m}</div>
+                <div style="font-size:11px;margin-top:4px;color:${hc?'var(--amber)':'var(--muted)'};">${hc?'🎌 '+hc+' lễ':'Không lễ'}</div>
+              </div>`;
+            }).join('')}
+          </div>
+        `;
+        main.innerHTML = html; return;
+      }
+
+      if (ui.calMode === 'week') {
+        const base = new Date(ui.selectedDate + 'T00:00:00');
+        const wds = ['CN','T2','T3','T4','T5','T6','T7'];
+        html += `<div class="h-scroll">`;
+        for (let i = -2; i <= 4; i++) {
+          const d = new Date(base); d.setDate(base.getDate() + i);
+          const iso = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+          const sel = iso === ui.selectedDate;
+          const hasEv = db.schedules.some(s => occursOn(s, iso));
+          const hasH = !!VN_HOLIDAYS[`${d.getMonth()+1}-${d.getDate()}`];
+          html += `<button onclick="ui.selectedDate='${iso}';ui.calMonth=${d.getMonth()+1};render()" style="flex-shrink:0;width:50px;height:72px;border-radius:16px;border:1px solid ${sel?'var(--green)':'var(--border)'};background:${sel?'var(--green)':'var(--surface)'};color:${sel?'#000':'#fff'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;">
+            <span style="font-size:11px;opacity:.75;">${wds[d.getDay()]}</span>
+            <strong style="font-size:16px;">${d.getDate()}</strong>
+            <div style="display:flex;gap:3px;height:5px;">
+              ${hasEv ? `<span style="width:5px;height:5px;border-radius:50%;background:${sel?'#000':'var(--green)'};"></span>` : ''}
+              ${hasH ? `<span style="width:5px;height:5px;border-radius:50%;background:var(--amber);"></span>` : ''}
+            </div>
+          </button>`;
+        }
+        html += `</div>`;
+      } else {
+        const daysInM = new Date(ui.calYear, ui.calMonth, 0).getDate();
+        html += `
+          <div class="card">
+            <div class="row" style="margin-bottom:10px;">
+              <button class="icon-btn" onclick="ui.calMonth=ui.calMonth>1?ui.calMonth-1:12;render()">‹</button>
+              <strong style="font-size:14px;">Tháng ${ui.calMonth}, ${ui.calYear}</strong>
+              <button class="icon-btn" onclick="ui.calMonth=ui.calMonth<12?ui.calMonth+1:1;render()">›</button>
+            </div>
+            <div class="cal-grid">
+              ${Array.from({length:daysInM},(_,i)=>i+1).map(d => {
+                const iso = `${ui.calYear}-${pad(ui.calMonth)}-${pad(d)}`;
+                const sel = iso === ui.selectedDate;
+                const hasH = !!VN_HOLIDAYS[`${ui.calMonth}-${d}`];
+                const hasE = db.schedules.some(s => occursOn(s, iso));
+                return `<button onclick="ui.selectedDate='${iso}';render()" style="border:none;border-radius:10px;padding:6px 0;background:${sel?'var(--green)':'transparent'};color:${sel?'#000':'#fff'};font-weight:${sel?700:500};cursor:pointer;">
+                  <div style="font-size:13px;">${d}</div>
+                  <div style="display:flex;justify-content:center;gap:2px;height:4px;margin-top:2px;">
+                    ${hasE?`<span style="width:4px;height:4px;border-radius:50%;background:${sel?'#000':'var(--green)'};"></span>`:''}
+                    ${hasH?`<span style="width:4px;height:4px;border-radius:50%;background:var(--amber);"></span>`:''}
+                  </div>
+                </button>`;
+              }).join('')}
+            </div>
+          </div>
+        `;
+      }
+
+      html += `<div class="row" style="font-size:12px;color:var(--muted);margin:8px 2px 10px;">
+        <span>Ngày ${sd}/${sm}/${ui.selectedDate.split('-')[0]}</span>
+        ${ui.selectedDate !== todayISO ? `<button class="pill active" style="padding:3px 10px;font-size:11px;" onclick="ui.selectedDate=todayISO;ui.calMonth=today.getMonth()+1;render()">Hôm nay</button>` : ''}
+      </div>`;
+
+      if (hol) {
+        html += `<div class="card" style="background:var(--amber-muted);border-color:rgba(250,186,46,.3);padding:10px 14px;" class="row">
+          <div class="row"><span style="font-size:13px;font-weight:700;color:#fff;">🎌 ${esc(hol.title)}</span>${hol.pub?'<span class="badge-amber" style="background:var(--amber);color:#000;">NGHỈ LỄ</span>':''}</div>
+        </div>`;
+      }
+
+      if (!dayItems.length) {
+        html += `<div style="text-align:center;color:var(--muted);padding:36px 16px;font-size:13px;">Chưa có lịch trình ngày này. Bấm + để thêm!</div>`;
+      } else {
+        html += dayItems.map(s => `
+          <div class="card row" style="align-items:flex-start;">
+            <button onclick="toggleSch(${s.id})" style="width:22px;height:22px;border-radius:50%;border:2px solid ${s.done?'var(--green)':'#666'};background:${s.done?'var(--green)':'transparent'};color:#000;font-weight:800;flex-shrink:0;margin-top:2px;cursor:pointer;">${s.done?'✓':''}</button>
+            <div style="flex:1;min-width:0;">
+              <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
+                <span style="font-size:12px;font-weight:700;color:var(--green);">${esc(s.time)}</span>
+                <span style="font-size:11px;color:var(--muted);">• ${esc(s.category)}</span>
+                ${s.repeat && s.repeat!=='Không lặp' ? `<span class="badge-green">🔁 ${esc(s.repeat)}</span>` : ''}
+              </div>
+              <div style="font-weight:600;font-size:15px;${s.done?'text-decoration:line-through;color:var(--muted);':''}">${esc(s.title)}</div>
+              ${s.note ? `<div style="font-size:12px;color:var(--muted);margin-top:3px;">${esc(s.note)}</div>` : ''}
+            </div>
+            <button class="icon-btn" onclick="openScheduleForm(${s.id})"><span class="flip-x">✎</span></button>
+          </div>
+        `).join('');
+      }
+      main.innerHTML = html;
+    }
+
+    function toggleSch(id) {
+      const s = db.schedules.find(x => x.id === id);
+      if (s) { s.done = !s.done; saveDB(); render(); }
+    }
+
+    // ==================== 3. KẾ HOẠCH ====================
+    function renderPlans(main) {
+      if (!db.plans.length) {
+        main.innerHTML = `<div style="text-align:center;color:var(--muted);padding:48px 16px;">Chưa có kế hoạch nào. Bấm + để tạo!</div>`;
+        return;
+      }
+      main.innerHTML = db.plans.map(p => {
+        const total = p.checklist.length;
+        const done = p.checklist.filter(c => c.done).length;
+        const pct = total ? Math.round(done / total * 100) : 0;
+        return `
+          <div class="card">
+            <div class="row" style="margin-bottom:8px;">
+              <span class="badge-green">${esc(p.type)}</span>
+              <div style="display:flex;align-items:center;gap:8px;">
+                ${total ? `<strong style="font-size:12px;color:var(--green);">${pct}%</strong>` : ''}
+                <button class="icon-btn" onclick="openPlanForm(${p.id})"><span class="flip-x">✎</span></button>
+              </div>
+            </div>
+            <div style="font-weight:700;font-size:16px;margin-bottom:4px;">${esc(p.title)}</div>
+            ${p.content ? `<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">${esc(p.content)}</div>` : ''}
+            ${total ? `
+              <div style="height:6px;background:rgba(255,255,255,0.1);border-radius:99px;overflow:hidden;margin-bottom:10px;">
+                <div style="height:100%;width:${pct}%;background:var(--green);"></div>
+              </div>
+              <div style="display:flex;flex-direction:column;gap:8px;">
+                ${p.checklist.map((c, idx) => `
+                  <div onclick="togglePlanItem(${p.id},${idx})" style="display:flex;align-items:center;gap:10px;cursor:pointer;font-size:14px;">
+                    <span style="width:18px;height:18px;border-radius:50%;border:2px solid ${c.done?'var(--green)':'#666'};background:${c.done?'var(--green)':'transparent'};color:#000;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:800;flex-shrink:0;">${c.done?'✓':''}</span>
+                    <span style="${c.done?'text-decoration:line-through;color:var(--muted);':''}">${esc(c.text)}</span>
+                  </div>
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function togglePlanItem(pid, idx) {
+      const p = db.plans.find(x => x.id === pid);
+      if (p && p.checklist[idx]) { p.checklist[idx].done = !p.checklist[idx].done; saveDB(); render(); }
+    }
+
+    // ==================== 4. MEDIA ====================
+    function renderMedia(main) {
+      const statuses = ['Tất cả','Ý tưởng','Đang viết','Đã quay','Đã đăng'];
+      const list = db.mediaIdeas.filter(v => ui.mediaFilter === 'Tất cả' || v.status === ui.mediaFilter);
+      main.innerHTML = `
+        <div class="h-scroll" style="margin-bottom:8px;">
+          ${statuses.map(s => `<button class="pill ${ui.mediaFilter===s?'active':''}" onclick="ui.mediaFilter='${s}';render()">${s}</button>`).join('')}
+        </div>
+        ${list.length ? list.map(v => `
+          <div class="card">
+            <div class="row" style="margin-bottom:8px;">
+              <div style="display:flex;gap:6px;">
+                <span class="pill" style="padding:3px 9px;font-size:11px;">${esc(v.platform)}</span>
+                <span class="badge-green">${esc(v.status)}</span>
+              </div>
+              <button class="icon-btn" onclick="openMediaForm(${v.id})"><span class="flip-x">✎</span></button>
+            </div>
+            <div style="font-weight:700;font-size:16px;margin-bottom:4px;">${esc(v.title)}</div>
+            ${v.hook ? `<div style="font-size:13px;color:var(--green);margin-bottom:4px;">Hook: ${esc(v.hook)}</div>` : ''}
+            ${v.script ? `<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">${esc(v.script)}</div>` : ''}
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
+              ${(v.images||[]).map(src => `<img src="${src}" style="width:68px;height:68px;border-radius:12px;object-fit:cover;border:1px solid var(--border);" />`).join('')}
+              <button onclick="ui.uploadingMediaId=${v.id};document.getElementById('mediaUploadInput').click()" style="height:68px;padding:0 12px;border-radius:12px;border:1px dashed var(--green);background:var(--green-muted);color:var(--green);font-size:12px;font-weight:700;cursor:pointer;">+ Ảnh</button>
+            </div>
+          </div>
+        `).join('') : '<div style="text-align:center;color:var(--muted);padding:40px;">Chưa có mục Media nào.</div>'}
+      `;
+    }
+
+    function onIdeaMediaUpload(e) {
+      const v = db.mediaIdeas.find(x => x.id === ui.uploadingMediaId);
+      const files = Array.from(e.target.files || []);
+      if (v && files.length) {
+        files.forEach(file => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            v.images = v.images || [];
+            v.images.push(reader.result);
+            saveDB(); render(); toast('Đã thêm ảnh vào Media ✓');
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+      e.target.value = '';
+    }
+
+    // ==================== 5. MXH ====================
+    function renderSocials(main) {
+      if (!db.socials.length) {
+        main.innerHTML = `<div style="text-align:center;color:var(--muted);padding:48px;">Chưa có tài khoản MXH nào. Bấm + để thêm!</div>`;
+        return;
+      }
+      main.innerHTML = db.socials.map(a => {
+        const vis = !!ui.showPass[a.id];
+        const loginLbl = a.loginMethod === 'Email' ? 'Email' : (a.loginMethod === 'Số điện thoại' ? 'SĐT' : 'Liên kết ' + a.linkedProvider);
+        const loginVal = a.loginMethod === 'MXH khác' ? (a.linkedAccountName || a.linkedProvider) : a.emailOrPhone;
+        const link = a.url || '';
+        return `
+          <div class="card">
+            <div class="row" style="margin-bottom:10px;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:700;font-size:16px;">${esc(a.name)}</div>
+                <div style="font-size:12px;color:var(--muted);">${esc(a.platform)} ${a.username ? '• ' + esc(a.username) : ''}</div>
+              </div>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <button class="icon-btn" onclick="openSocialForm(${a.id})"><span class="flip-x">✎</span></button>
+                ${link ? `<a href="${esc(link)}" target="_blank" rel="noopener" class="pill active" style="text-decoration:none;">Mở ↗</a>` : ''}
+              </div>
+            </div>
+            ${loginVal ? `<div class="row" style="font-size:12px;color:var(--muted);padding-top:6px;border-top:1px solid var(--border);"><span>${esc(loginLbl)}: ${esc(loginVal)}</span><button onclick="copyTxt('${esc(loginVal)}')" style="background:none;border:none;color:var(--green);font-weight:700;cursor:pointer;">Copy</button></div>` : ''}
+            ${a.password ? `<div class="row" style="font-size:12px;color:var(--muted);padding-top:6px;"><span>Mật khẩu: ${vis ? esc(a.password) : '••••••••'}</span><div style="display:flex;gap:12px;"><button onclick="ui.showPass[${a.id}]=!ui.showPass[${a.id}];render()" style="background:none;border:none;color:#fff;cursor:pointer;">${vis?'Ẩn':'Hiện'}</button><button onclick="copyTxt('${esc(a.password)}')" style="background:none;border:none;color:var(--green);font-weight:700;cursor:pointer;">Copy</button></div></div>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function copyTxt(t) {
+      navigator.clipboard?.writeText(t);
+      toast('Đã copy ✓');
+    }
+
+    // ==================== FORMS & OVERLAYS ====================
+    function showOverlay(title, bodyHtml, rightBtnHtml = '') {
+      const ov = document.getElementById('overlay');
+      ov.classList.remove('hidden');
+      ov.innerHTML = `
+        <div class="overlay-header">
+          <button onclick="closeOverlay()" style="background:none;border:none;color:var(--muted);font-size:14px;cursor:pointer;">Đóng</button>
+          <span>${title}</span>
+          <div>${rightBtnHtml}</div>
+        </div>
+        <div class="overlay-body">${bodyHtml}</div>
+      `;
+    }
+    function closeOverlay() { document.getElementById('overlay').classList.add('hidden'); }
+
+    function openQuickAdd() {
+      if (ui.tab === 'schedule') openScheduleForm(null);
+      else if (ui.tab === 'plans') openPlanForm(null);
+      else if (ui.tab === 'media') openMediaForm(null);
+      else if (ui.tab === 'socials') openSocialForm(null);
+    }
+
+    function openScheduleForm(id) {
+      const s = db.schedules.find(x => x.id === id) || { date: ui.selectedDate, time: '09:00', category: 'Cá nhân', repeat: 'Không lặp', title: '', note: '' };
+      showOverlay(id ? 'Sửa lịch trình' : 'Thêm lịch trình', `
+        <div class="field"><label>Tên lịch trình</label><input id="fTitle" value="${esc(s.title)}" /></div>
+        <div class="field"><label>Ngày</label><input id="fDate" type="date" value="${esc(s.date)}" /></div>
+        <div class="field"><label>Giờ</label><input id="fTime" type="time" value="${esc(s.time)}" /></div>
+        <div class="field"><label>Lặp lại</label><select id="fRepeat">${['Không lặp','Hàng ngày','Hàng tuần','Hàng năm'].map(r=>`<option ${s.repeat===r?'selected':''}>${r}</option>`).join('')}</select></div>
+        <div class="field"><label>Ghi chú</label><textarea id="fNote" rows="2">${esc(s.note)}</textarea></div>
+        <button class="btn btn-green" onclick="saveScheduleForm(${id||'null'})">Lưu lịch trình</button>
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.schedules=db.schedules.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa lịch này</button>` : ''}
+      `);
+    }
+    function saveScheduleForm(id) {
+      const title = document.getElementById('fTitle').value.trim();
+      if (!title) return;
+      const obj = { id: id || Date.now(), title, date: document.getElementById('fDate').value || todayISO, time: document.getElementById('fTime').value || '09:00', repeat: document.getElementById('fRepeat').value, note: document.getElementById('fNote').value.trim(), category: 'Cá nhân', done: false };
+      if (id) db.schedules = db.schedules.map(x => x.id === id ? Object.assign(x, obj) : x);
+      else db.schedules.push(obj);
+      saveDB(); closeOverlay(); render(); toast('Đã lưu lịch ✓');
+    }
+
+    function openPlanForm(id) {
+      const p = db.plans.find(x => x.id === id) || { type: 'Kế hoạch', title: '', content: '', checklist: [] };
+      const tasksStr = p.checklist.map(c => c.text).join('\n');
+      showOverlay(id ? 'Sửa kế hoạch' : 'Tạo kế hoạch', `
+        <div class="field"><label>Tiêu đề</label><input id="pTitle" value="${esc(p.title)}" /></div>
+        <div class="field"><label>Mô tả / Ghi chú</label><textarea id="pContent" rows="2">${esc(p.content)}</textarea></div>
+        <div class="field"><label>Danh sách việc cần làm (mỗi dòng 1 việc)</label><textarea id="pTasks" rows="5" placeholder="Việc 1&#10;Việc 2">${esc(tasksStr)}</textarea></div>
+        <button class="btn btn-green" onclick="savePlanForm(${id||'null'})">Lưu kế hoạch</button>
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.plans=db.plans.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa kế hoạch</button>` : ''}
+      `);
+    }
+    function savePlanForm(id) {
+      const title = document.getElementById('pTitle').value.trim();
+      if (!title) return;
+      const existing = db.plans.find(x => x.id === id);
+      const lines = document.getElementById('pTasks').value.split('\n').map(s=>s.trim()).filter(Boolean);
+      const checklist = lines.map(t => {
+        const old = existing?.checklist.find(c => c.text === t);
+        return { text: t, done: old ? old.done : false };
+      });
+      const obj = { id: id || Date.now(), type: checklist.length ? 'Kế hoạch' : 'Ghi chú', pinned: false, title, content: document.getElementById('pContent').value.trim(), checklist };
+      if (id) db.plans = db.plans.map(x => x.id === id ? obj : x);
+      else db.plans.unshift(obj);
+      saveDB(); closeOverlay(); render(); toast('Đã lưu ✓');
+    }
+
+    function openMediaForm(id) {
+      const v = db.mediaIdeas.find(x => x.id === id) || { platform: 'TikTok', status: 'Ý tưởng', title: '', hook: '', script: '', refUrl: '', images: [] };
+      showOverlay(id ? 'Sửa Media' : 'Thêm Media / Ý tưởng', `
+        <div class="field"><label>Tiêu đề</label><input id="mTitle" value="${esc(v.title)}" /></div>
+        <div class="field"><label>Nền tảng</label><select id="mPlat">${['TikTok','Instagram','YouTube','Facebook','Threads','Khác'].map(p=>`<option ${v.platform===p?'selected':''}>${p}</option>`).join('')}</select></div>
+        <div class="field"><label>Trạng thái</label><select id="mStat">${['Ý tưởng','Đang viết','Đã quay','Đã đăng'].map(s=>`<option ${v.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+        <div class="field"><label>Hook mở đầu (3 giây đầu)</label><input id="mHook" value="${esc(v.hook)}" /></div>
+        <div class="field"><label>Kịch bản</label><textarea id="mScript" rows="4">${esc(v.script)}</textarea></div>
+        <button class="btn btn-green" onclick="saveMediaForm(${id||'null'})">Lưu Media</button>
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.mediaIdeas=db.mediaIdeas.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa mục này</button>` : ''}
+      `);
+    }
+    function saveMediaForm(id) {
+      const title = document.getElementById('mTitle').value.trim();
+      if (!title) return;
+      const old = db.mediaIdeas.find(x => x.id === id);
+      const obj = { id: id || Date.now(), title, platform: document.getElementById('mPlat').value, status: document.getElementById('mStat').value, hook: document.getElementById('mHook').value.trim(), script: document.getElementById('mScript').value.trim(), refUrl: '', images: old?.images || [] };
+      if (id) db.mediaIdeas = db.mediaIdeas.map(x => x.id === id ? obj : x);
+      else db.mediaIdeas.unshift(obj);
+      saveDB(); closeOverlay(); render(); toast('Đã lưu Media ✓');
+    }
+
+    function openSocialForm(id) {
+      const a = db.socials.find(x => x.id === id) || { platform: 'TikTok', name: '', username: '', url: '', loginMethod: 'Email', emailOrPhone: '', linkedProvider: 'Google', linkedAccountName: '', password: '', note: '' };
+      window._editSocial = Object.assign({}, a, { _id: id });
+      renderSocialFormBody();
+    }
+    function renderSocialFormBody() {
+      const a = window._editSocial;
+      showOverlay(a._id ? 'Sửa tài khoản MXH' : 'Thêm tài khoản MXH', `
+        <div class="field"><label>Nền tảng</label><select id="sPlat">${['TikTok','Instagram','YouTube','Facebook','Threads','X / Twitter','Khác'].map(p=>`<option ${a.platform===p?'selected':''}>${p}</option>`).join('')}</select></div>
+        <div class="field"><label>Tên kênh</label><input id="sName" value="${esc(a.name)}" /></div>
+        <div class="field"><label>Username (@)</label><input id="sUser" value="${esc(a.username)}" /></div>
+        <div class="field"><label>Link trang cá nhân (https://...)</label><input id="sUrl" value="${esc(a.url)}" /></div>
+        <div class="field">
+          <label>Phương thức đăng nhập</label>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;">
+            ${['Email','Số điện thoại','MXH khác'].map(m => `<button type="button" onclick="window._editSocial.loginMethod='${m}';renderSocialFormBody()" class="pill ${a.loginMethod===m?'active':''}" style="justify-content:center;">${m}</button>`).join('')}
+          </div>
+        </div>
+        ${a.loginMethod === 'MXH khác' ? `
+          <div class="field"><label>Đăng nhập liên kết qua</label><select id="sProv">${['Google','Facebook','Apple ID','TikTok','X / Twitter'].map(p=>`<option ${a.linkedProvider===p?'selected':''}>${p}</option>`).join('')}</select></div>
+          <div class="field"><label>Tài khoản liên kết</label><input id="sLinked" value="${esc(a.linkedAccountName)}" placeholder="vd: Gmail chính / FB cá nhân" /></div>
+        ` : `<div class="field"><label>${a.loginMethod}</label><input id="sEP" value="${esc(a.emailOrPhone)}" /></div>`}
+        <div class="field"><label>Mật khẩu ${a.loginMethod==='MXH khác'?'(tùy chọn)':''}</label><input id="sPass" value="${esc(a.password)}" /></div>
+        <button class="btn btn-green" onclick="saveSocialForm()">Lưu tài khoản</button>
+        ${a._id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.socials=db.socials.filter(x=>x.id!==${a._id});saveDB();closeOverlay();render()">Xóa tài khoản</button>` : ''}
+      `);
+    }
+    function saveSocialForm() {
+      const a = window._editSocial;
+      const name = document.getElementById('sName').value.trim();
+      if (!name) return;
+      const obj = {
+        id: a._id || Date.now(), platform: document.getElementById('sPlat').value, name,
+        username: document.getElementById('sUser').value.trim(), url: document.getElementById('sUrl').value.trim(),
+        loginMethod: a.loginMethod,
+        emailOrPhone: a.loginMethod !== 'MXH khác' ? document.getElementById('sEP').value.trim() : '',
+        linkedProvider: a.loginMethod === 'MXH khác' ? document.getElementById('sProv').value : 'Google',
+        linkedAccountName: a.loginMethod === 'MXH khác' ? document.getElementById('sLinked').value.trim() : '',
+        password: document.getElementById('sPass').value, note: ''
+      };
+      if (a._id) db.socials = db.socials.map(x => x.id === a._id ? obj : x);
+      else db.socials.unshift(obj);
+      saveDB(); closeOverlay(); render(); toast('Đã lưu tài khoản MXH ✓');
+    }
+
+    // ==================== TÌM KIẾM CHUNG ====================
+    function openSearch() {
+      showOverlay('Tìm kiếm chung', `
+        <div class="field"><input id="qIn" placeholder="Tìm lịch, kế hoạch, Media, MXH..." oninput="doSearch(this.value)" autofocus /></div>
+        <div id="qRes"></div>
+      `);
+    }
+    function doSearch(q) {
+      const k = q.trim().toLowerCase();
+      const box = document.getElementById('qRes');
+      if (!k) { box.innerHTML = ''; return; }
+      const s = db.schedules.filter(x => x.title.toLowerCase().includes(k));
+      const p = db.plans.filter(x => x.title.toLowerCase().includes(k));
+      const m = db.mediaIdeas.filter(x => x.title.toLowerCase().includes(k));
+      const a = db.socials.filter(x => x.name.toLowerCase().includes(k) || x.username.toLowerCase().includes(k));
+      box.innerHTML = [
+        ...s.map(x => `<div class="card" onclick="closeOverlay();switchTab('schedule')">📅 ${esc(x.title)} <span style="color:var(--green);font-size:12px;">(${x.date})</span></div>`),
+        ...p.map(x => `<div class="card" onclick="closeOverlay();switchTab('plans')">✅ ${esc(x.title)}</div>`),
+        ...m.map(x => `<div class="card" onclick="closeOverlay();switchTab('media')">🎬 ${esc(x.title)}</div>`),
+        ...a.map(x => `<div class="card" onclick="closeOverlay();switchTab('socials')">@ ${esc(x.name)} (${esc(x.platform)})</div>`)
+      ].join('') || '<div style="color:var(--muted);text-align:center;padding:24px;">Không tìm thấy kết quả.</div>';
+    }
+
+    // ==================== CÀI ĐẶT & HỒ SƠ CÁ NHÂN ====================
+    function openSettings() {
+      const p = db.profile;
+      const hasPartner = p.relationship.includes('người yêu') || p.relationship.includes('kết hôn');
+      showOverlay('Cài đặt', `
+        <div class="card">
+          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">THÔNG TIN CÁ NHÂN (ĐỒNG BỘ SAI VẶT)</div>
+          <div class="field"><label>Tên / Biệt danh</label><input id="pfName" value="${esc(p.name)}" /></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <div class="field"><label>Tuổi</label><input id="pfAge" value="${esc(p.age)}" /></div>
+            <div class="field"><label>Khu vực</label><input id="pfLoc" value="${esc(p.location)}" /></div>
+          </div>
+          <div class="field"><label>Công việc</label><input id="pfJob" value="${esc(p.job)}" /></div>
+          <div class="field"><label>Tình trạng quan hệ</label>
+            <select id="pfRel" onchange="db.profile.relationship=this.value;openSettings()">
+              ${['Độc thân','Đang hẹn hò / Có người yêu','Đã kết hôn','Phức tạp'].map(o=>`<option ${p.relationship===o?'selected':''}>${o}</option>`).join('')}
+            </select>
+          </div>
+          ${hasPartner ? `
+            <div class="field"><label>Tên người ấy</label><input id="pfPartner" value="${esc(p.partnerName)}" /></div>
+            <div class="field"><label>Ngày kỷ niệm (nhắc hàng năm)</label><input id="pfAnni" type="date" value="${esc(p.anniversary)}" /></div>
+            <div class="field"><label>Sinh nhật người ấy (nhắc hàng năm)</label><input id="pfBday" type="date" value="${esc(p.partnerBirthday)}" /></div>
+          ` : ''}
+          <div class="field"><label>Ghi chú cá nhân để Sai vặt học</label><textarea id="pfStyle" rows="3" placeholder="Sở thích, thói quen, gu nói chuyện, slang...">${esc(p.styleNote)}</textarea></div>
+          <button class="btn btn-green" onclick="saveProfileSettings()">Lưu & Đồng bộ Lịch hàng năm</button>
+        </div>
+
+        <div class="card">
+          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">SAI VẶT (GEMINI AI MIỄN PHÍ)</div>
+          <div class="field"><label>Gemini API Key</label><input id="stKey" type="password" value="${esc(db.apiKey)}" placeholder="Dán API Key từ Google AI Studio..." /></div>
+          <div class="field"><label>Model</label><select id="stModel">${['gemini-3.5-flash-lite','gemini-3.6-flash'].map(m=>`<option ${db.model===m?'selected':''}>${m}</option>`).join('')}</select></div>
+          <button class="btn btn-green" onclick="db.apiKey=document.getElementById('stKey').value.trim();db.model=document.getElementById('stModel').value;saveDB();toast('Đã lưu Gemini API Key ✓');render()">Lưu Gemini API Key</button>
+          <a href="https://aistudio.google.com/apikey" target="_blank" style="display:block;text-align:center;color:var(--green);font-size:12px;margin-top:10px;">Lấy Gemini API Key miễn phí ↗</a>
+        </div>
+
+        <div class="card">
+          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">BẢO MẬT (KHÓA MÃ PIN 4 SỐ)</div>
+          <div class="field"><label>Mã PIN 4 số (để trống để tắt khóa)</label><input id="stPin" type="password" maxlength="4" inputmode="numeric" value="${esc(db.pin)}" placeholder="Ví dụ: 1234" /></div>
+          <button class="btn btn-dark" onclick="savePinSetting()">Lưu cài đặt khóa PIN</button>
+        </div>
+
+        <div class="card">
+          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">SAO LƯU & KHÔI PHỤC (GOOGLE DRIVE / TỆP)</div>
+          <button class="btn btn-green" style="margin-bottom:8px;" onclick="exportBackup()">↑ Tải file sao lưu (.json)</button>
+          <button class="btn btn-dark" onclick="document.getElementById('restoreFileInput').click()">↓ Khôi phục từ file (.json)</button>
+        </div>
+      `);
+    }
+
+    function saveProfileSettings() {
+      const p = db.profile;
+      p.name = document.getElementById('pfName').value.trim();
+      p.age = document.getElementById('pfAge').value.trim();
+      p.location = document.getElementById('pfLoc').value.trim();
+      p.job = document.getElementById('pfJob').value.trim();
+      p.styleNote = document.getElementById('pfStyle').value.trim();
+      const hasPartner = p.relationship.includes('người yêu') || p.relationship.includes('kết hôn');
+      db.schedules = db.schedules.filter(s => !s.autoProfile);
+      if (hasPartner) {
+        p.partnerName = document.getElementById('pfPartner').value.trim();
+        p.anniversary = document.getElementById('pfAnni').value;
+        p.partnerBirthday = document.getElementById('pfBday').value;
+        const lbl = p.partnerName || 'người ấy';
+        if (p.anniversary) db.schedules.push({ id: Date.now(), date: p.anniversary, time: '08:00', category: 'Kỷ niệm', repeat: 'Hàng năm', title: `Ngày kỷ niệm với ${lbl} 💚`, note: 'Nhắc hàng năm', done: false, autoProfile: true });
+        if (p.partnerBirthday) db.schedules.push({ id: Date.now()+1, date: p.partnerBirthday, time: '08:00', category: 'Sinh nhật', repeat: 'Hàng năm', title: `Sinh nhật ${lbl} 🎂`, note: 'Nhắc hàng năm', done: false, autoProfile: true });
+      }
+      saveDB(); toast('Đã lưu hồ sơ & đồng bộ Lịch ✓');
+    }
+
+    function savePinSetting() {
+      const v = document.getElementById('stPin').value.trim();
+      if (v && !/^\d{4}$/.test(v)) { toast('Mã PIN phải gồm đúng 4 chữ số!'); return; }
+      db.pin = v; db.lockEnabled = !!v; saveDB();
+      toast(v ? 'Đã bật khóa mã PIN ✓' : 'Đã tắt khóa ứng dụng');
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `TheoVong_Backup_${todayISO}.json`;
+      a.click();
+      toast('Đã tải file sao lưu (hãy lưu vào Google Drive)');
+    }
+
+    function onRestoreBackup(e) {
+      const f = e.target.files?.[0];
+      if (!f) return;
+      const r = new FileReader();
+      r.onload = () => {
+        try {
+          db = Object.assign(defaultData(), JSON.parse(r.result));
+          saveDB(); closeOverlay(); render(); toast('Khôi phục dữ liệu thành công ✓');
+        } catch { toast('File sao lưu không hợp lệ!'); }
+      };
+      r.readAsText(f); e.target.value = '';
+    }
+
+    // ==================== MÀN HÌNH KHÓA PIN ====================
+    let enteredPin = '';
+    function renderLock() {
+      const ov = document.getElementById('overlay');
+      ov.classList.remove('hidden');
+      ov.innerHTML = `
+        <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:24px;">
+          <img src="./icon.png" style="width:72px;height:72px;border-radius:18px;border:1px solid var(--border);" />
+          <div style="text-align:center;">
+            <div style="font-size:22px;font-weight:700;">Theo Vong</div>
+            <div style="font-size:13px;color:var(--muted);margin-top:4px;">Nhập mã PIN 4 số để mở khóa</div>
+          </div>
+          <div style="display:flex;gap:14px;">
+            ${[0,1,2,3].map(i=>`<span style="width:14px;height:14px;border-radius:50%;background:${i<enteredPin.length?'var(--green)':'var(--elevated)'};border:1px solid var(--border);"></span>`).join('')}
+          </div>
+          <div class="pin-grid">
+            ${[1,2,3,4,5,6,7,8,9].map(n=>`<button class="pin-key" onclick="tapPin('${n}')">${n}</button>`).join('')}
+            <div></div>
+            <button class="pin-key" onclick="tapPin('0')">0</button>
+            <button class="pin-key" onclick="enteredPin=enteredPin.slice(0,-1);renderLock()">⌫</button>
+          </div>
+        </div>
+      `;
+    }
+    function tapPin(d) {
+      if (enteredPin.length >= 4) return;
+      enteredPin += d; renderLock();
+      if (enteredPin.length === 4) {
+        if (enteredPin === db.pin) { ui.unlocked = true; enteredPin = ''; closeOverlay(); }
+        else { enteredPin = ''; toast('Sai mã PIN!'); setTimeout(renderLock, 200); }
+      }
+    }
+
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+
+    switchTab('assistant');
+    if (db.lockEnabled && db.pin) renderLock();
+  </script>
+</body>
+</html>

@@ -355,12 +355,12 @@
     const pad = (n) => String(n).padStart(2, '0');
     const todayISO = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
 
-    const VALID_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+    const VALID_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
 
     function defaultData() {
       return {
         apiKey: '',
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         lockEnabled: false,
         pin: '',
         profile: {
@@ -405,7 +405,7 @@
           const parsed = Object.assign(defaultData(), JSON.parse(raw));
           if (!Array.isArray(parsed.habits)) parsed.habits = defaultData().habits;
           if (!Array.isArray(parsed.notes)) parsed.notes = defaultData().notes;
-          if (!VALID_MODELS.includes(parsed.model)) parsed.model = 'gemini-2.5-flash';
+          if (!VALID_MODELS.includes(parsed.model)) parsed.model = 'gemini-3.5-flash-lite';
           // Clean old default greeting if it was the only message
           if (parsed.messages.length === 1 && !parsed.messages[0].isUser && parsed.messages[0].text.includes('Sai vặt đây!')) {
             parsed.messages = [];
@@ -806,7 +806,14 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
           generationConfig: { responseMimeType: 'application/json' }
         })
       });
-      if (!resp.ok) throw new Error('HTTP ' + resp.status);
+      if (!resp.ok) {
+        let errDetail = 'HTTP ' + resp.status;
+        try {
+          const errJson = await resp.json();
+          if (errJson?.error?.message) errDetail += ' — ' + errJson.error.message;
+        } catch (e) {}
+        throw new Error(errDetail);
+      }
       const json = await resp.json();
       const raw = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
@@ -2065,7 +2072,11 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
           body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Ping' }] }] })
         });
         if (resp.ok) toast(`Kết nối ${model} thành công ✓`);
-        else toast(`Lỗi HTTP ${resp.status} — kiểm tra lại Key/Model!`);
+        else {
+          let detail = `HTTP ${resp.status}`;
+          try { const j = await resp.json(); if (j?.error?.message) detail += ': ' + j.error.message.slice(0, 60); } catch (e) {}
+          toast(`Lỗi ${detail}`);
+        }
       } catch (e) {
         toast('Không thể kết nối mạng tới Gemini!');
       }

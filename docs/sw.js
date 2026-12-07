@@ -1,4 +1,4 @@
-const CACHE_NAME = 'theovong-pwa-v6';
+const CACHE_NAME = 'theovong-pwa-v7';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.png'];
 
 self.addEventListener('install', (e) => {

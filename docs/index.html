@@ -147,10 +147,41 @@
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .toast {
-      position: fixed; bottom: calc(86px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
+      position: fixed; top: calc(14px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
       background: var(--green); color: #000; font-size: 12px; font-weight: 700;
-      padding: 9px 16px; border-radius: 999px; z-index: 90; display: none; white-space: nowrap;
+      padding: 9px 14px; border-radius: 999px; z-index: 120; display: none;
+      max-width: calc(100% - 32px); align-items: center; gap: 10px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45);
     }
+    .toast-undo {
+      background: rgba(0,0,0,0.18); color: #000; border: none; border-radius: 999px;
+      padding: 4px 10px; font-size: 11px; font-weight: 800; cursor: pointer;
+    }
+    .badge-danger {
+      display: inline-flex; align-items: center; gap: 4px;
+      background: rgba(242,71,82,0.18); color: var(--danger);
+      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .action-card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px 12px; margin-top: 4px;
+      display: flex; flex-direction: column; gap: 8px; max-width: 86%;
+    }
+    .seg-bar {
+      display: grid; gap: 6px; background: var(--surface);
+      padding: 4px; border-radius: 12px; margin-bottom: 12px;
+    }
+    .seg-btn {
+      border: none; border-radius: 9px; padding: 7px 6px; font-size: 12px;
+      font-weight: 700; cursor: pointer; background: transparent; color: var(--muted);
+    }
+    .seg-btn.active { background: var(--green); color: #000; }
+    .habit-dot {
+      width: 18px; height: 18px; border-radius: 6px; font-size: 9px; font-weight: 700;
+      display: inline-flex; align-items: center; justify-content: center;
+      border: 1px solid var(--border); background: var(--elevated); color: var(--muted);
+    }
+    .habit-dot.done { background: var(--green); color: #000; border-color: var(--green); }
     .pin-grid { display: grid; grid-template-columns: repeat(3, 72px); gap: 16px; justify-content: center; }
     .pin-key {
       width: 72px; height: 72px; border-radius: 50%; border: 1px solid var(--border);
@@ -324,10 +355,12 @@
     const pad = (n) => String(n).padStart(2, '0');
     const todayISO = `${today.getFullYear()}-${pad(today.getMonth()+1)}-${pad(today.getDate())}`;
 
+    const VALID_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+
     function defaultData() {
       return {
         apiKey: '',
-        model: 'gemini-3.5-flash-lite',
+        model: 'gemini-2.5-flash',
         lockEnabled: false,
         pin: '',
         profile: {
@@ -336,7 +369,7 @@
           styleNote: ''
         },
         schedules: [
-          { id: Date.now(), date: todayISO, time: '20:00', category: 'Cá nhân', repeat: 'Không lặp', title: 'Lên kế hoạch nội dung tuần này', note: 'Chọn 3 ý tưởng ưu tiên nhất', done: false }
+          { id: Date.now(), date: todayISO, time: '20:00', category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: 'Lên kế hoạch nội dung tuần này', note: 'Chọn 3 ý tưởng ưu tiên nhất', done: false }
         ],
         plans: [
           {
@@ -347,6 +380,13 @@
               { text: 'Cập nhật bio & link MXH', done: false }
             ]
           }
+        ],
+        habits: [
+          { id: Date.now()+10, title: 'Uống đủ 2L nước', icon: '💧', targetPerWeek: 7, history: [] },
+          { id: Date.now()+11, title: 'Đọc sách / Học 20 phút', icon: '📚', targetPerWeek: 5, history: [] }
+        ],
+        notes: [
+          { id: Date.now()+12, title: 'Ý tưởng tổ chức ngày mới', content: 'Dành 10 phút buổi sáng xem lại lịch và 3 việc quan trọng nhất.', tag: 'Cá nhân', pinned: true, createdAt: todayISO }
         ],
         mediaIdeas: [
           { id: Date.now()+2, platform: 'TikTok', status: 'Ý tưởng', title: 'Một ngày làm việc tối giản', hook: '3 thói quen giúp làm việc nhanh gấp đôi', script: '', refUrl: '', images: [], mediaIds: [] }
@@ -363,6 +403,9 @@
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = Object.assign(defaultData(), JSON.parse(raw));
+          if (!Array.isArray(parsed.habits)) parsed.habits = defaultData().habits;
+          if (!Array.isArray(parsed.notes)) parsed.notes = defaultData().notes;
+          if (!VALID_MODELS.includes(parsed.model)) parsed.model = 'gemini-2.5-flash';
           // Clean old default greeting if it was the only message
           if (parsed.messages.length === 1 && !parsed.messages[0].isUser && parsed.messages[0].text.includes('Sai vặt đây!')) {
             parsed.messages = [];
@@ -376,6 +419,7 @@
     const ui = {
       tab: 'assistant',
       calMode: 'week',
+      planSubTab: 'plans',
       selectedDate: todayISO,
       calMonth: today.getMonth() + 1,
       calYear: today.getFullYear(),
@@ -383,9 +427,11 @@
       showPass: {},
       pendingAtts: [],
       pendingScheduleDraft: null,
+      pendingConfirmAction: null,
       isSending: false,
       uploadingMediaId: null,
-      unlocked: !db.lockEnabled
+      unlocked: !db.lockEnabled,
+      lastUndo: null
     };
 
     function saveDB() {
@@ -393,11 +439,25 @@
       catch (e) { toast('Bộ nhớ đầy!'); }
     }
 
-    function toast(msg) {
+    function toast(msg, undoFn = null) {
       const el = document.getElementById('toast');
-      el.textContent = msg; el.style.display = 'block';
+      ui.lastUndo = undoFn;
+      el.innerHTML = `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(msg)}</span>${undoFn ? `<button class="toast-undo" onclick="runUndo()">Hoàn tác</button>` : ''}`;
+      el.style.display = 'inline-flex';
       clearTimeout(window._tt);
-      window._tt = setTimeout(() => el.style.display = 'none', 2200);
+      window._tt = setTimeout(() => { el.style.display = 'none'; ui.lastUndo = null; }, undoFn ? 5000 : 2400);
+    }
+
+    function runUndo() {
+      if (typeof ui.lastUndo === 'function') {
+        const fn = ui.lastUndo;
+        ui.lastUndo = null;
+        document.getElementById('toast').style.display = 'none';
+        fn();
+        saveDB();
+        render();
+        toast('Đã hoàn tác ✓');
+      }
     }
 
     const EDIT_ICON_SVG = `<svg class="flip-x" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M17 3a2.85 2.85 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>`;
@@ -458,11 +518,18 @@
     }
 
     function clearChat() {
+      if (!db.messages.length) return;
+      const prevMsgs = [...db.messages];
+      const prevDraft = ui.pendingScheduleDraft;
       db.messages = [];
       ui.pendingScheduleDraft = null;
+      ui.pendingConfirmAction = null;
       saveDB();
       render();
-      toast('Đã xóa cuộc trò chuyện ✓');
+      toast('Đã xóa cuộc trò chuyện ✓', () => {
+        db.messages = prevMsgs;
+        ui.pendingScheduleDraft = prevDraft;
+      });
     }
 
     function occursOn(item, iso) {
@@ -501,21 +568,65 @@
       else if (ui.tab === 'socials') renderSocials(main);
     }
 
-    // ==================== 1. SAI VẶT (No status banner, no greeting, logical questioning) ====================
+    // ==================== 1. SAI VẶT (Offline Smart Parser + Gemini AI + Today Summary) ====================
     const CHAT_SUGGESTIONS = [
-      'Xem lịch tuần tới xem có bận gì không',
+      'Tổng kết hôm nay có gì?',
       'Đặt lịch đi ăn ngày 20/12',
       'Check các ý tưởng đang có trong Media',
       'Tạo plan cuối tuần gồm dọn phòng, edit clip'
     ];
 
+    function getHabitStreak(h) {
+      const set = new Set(h.history || []);
+      let streak = 0;
+      const d = new Date();
+      if (!set.has(todayISO)) d.setDate(d.getDate() - 1);
+      while (true) {
+        const iso = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+        if (set.has(iso)) { streak++; d.setDate(d.getDate() - 1); }
+        else break;
+      }
+      return streak;
+    }
+
+    function buildTodaySummaryCard() {
+      const todaySch = db.schedules.filter(s => occursOn(s, todayISO));
+      const schDone = todaySch.filter(s => s.done).length;
+      const habitDone = (db.habits || []).filter(h => (h.history || []).includes(todayISO)).length;
+      const habitTotal = (db.habits || []).length;
+      const pendingTasks = db.plans.reduce((acc, p) => acc + (p.checklist || []).filter(c => !c.done).length, 0);
+      return `
+        <div class="card" style="width:100%;max-width:380px;text-align:left;margin-bottom:4px;">
+          <div class="row" style="margin-bottom:8px;">
+            <span style="font-size:12px;font-weight:700;color:var(--green);">HÔM NAY (${today.getDate()}/${today.getMonth()+1})</span>
+            <span style="font-size:11px;color:var(--muted);">${db.apiKey.trim() ? '⚡ Gemini AI' : '⚡ Offline thông minh'}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center;">
+            <div onclick="switchTab('schedule')" style="background:var(--elevated);border-radius:12px;padding:8px 6px;cursor:pointer;">
+              <div style="font-size:16px;font-weight:800;color:var(--green);">${schDone}/${todaySch.length}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Lịch hôm nay</div>
+            </div>
+            <div onclick="ui.planSubTab='habits';switchTab('plans')" style="background:var(--elevated);border-radius:12px;padding:8px 6px;cursor:pointer;">
+              <div style="font-size:16px;font-weight:800;color:var(--amber);">${habitDone}/${habitTotal}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Thói quen</div>
+            </div>
+            <div onclick="ui.planSubTab='plans';switchTab('plans')" style="background:var(--elevated);border-radius:12px;padding:8px 6px;cursor:pointer;">
+              <div style="font-size:16px;font-weight:800;color:#fff;">${pendingTasks}</div>
+              <div style="font-size:11px;color:var(--muted);margin-top:2px;">Việc cần làm</div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
     function renderAssistant(main) {
       if (!db.messages.length && !ui.isSending) {
         main.innerHTML = `
-          <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:60vh;gap:14px;text-align:center;padding:12px 4px;">
-            <img src="./icon.png" style="width:58px;height:58px;border-radius:16px;border:1px solid var(--border);" />
-            <div style="font-size:13px;color:var(--muted);">Chọn nhanh hoặc nhắn bất cứ gì cho Sai vặt</div>
-            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:340px;">
+          <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:60vh;gap:12px;text-align:center;padding:12px 4px;">
+            <img src="./icon.png" style="width:54px;height:54px;border-radius:16px;border:1px solid var(--border);" />
+            ${buildTodaySummaryCard()}
+            <div style="font-size:13px;color:var(--muted);">Chọn nhanh hoặc ra lệnh cho Sai vặt</div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:360px;">
               ${CHAT_SUGGESTIONS.map(s => `<button class="pill" onclick="quickSend('${esc(s)}')">${esc(s)}</button>`).join('')}
             </div>
           </div>
@@ -523,11 +634,21 @@
       } else {
         main.innerHTML = `
           <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:68px;">
-            ${db.messages.map(m => `
+            ${db.messages.map((m, idx) => `
               <div style="display:flex;flex-direction:column;align-items:${m.isUser?'flex-end':'flex-start'};gap:5px;">
                 ${m.att ? `<span class="pill" style="font-size:11px;padding:3px 9px;">📎 ${esc(m.att)}</span>` : ''}
                 <div class="bubble ${m.isUser?'user':'ai'}">${esc(m.text)}</div>
                 ${m.action ? `<span class="badge-green">✓ ${esc(m.action)}</span>` : ''}
+                ${m.choices && m.choices.length ? `
+                  <div class="action-card">
+                    ${m.choices.map(c => `
+                      <button class="pill" style="justify-content:space-between;width:100%;" onclick="confirmChatChoice(${idx}, '${esc(c.action)}', ${c.id})">
+                        <span style="overflow:hidden;text-overflow:ellipsis;">${esc(c.label)}</span>
+                        <span style="color:var(--danger);font-weight:700;">Chọn</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                ` : ''}
               </div>
             `).join('')}
             ${ui.isSending ? '<div style="font-size:12px;color:var(--muted);padding:4px;">Sai vặt đang nghĩ...</div>' : ''}
@@ -536,6 +657,22 @@
       }
       renderPendingAtts();
       main.scrollTop = main.scrollHeight;
+    }
+
+    function confirmChatChoice(msgIdx, action, targetId) {
+      const m = db.messages[msgIdx];
+      if (m) m.choices = [];
+      if (action === 'delete_schedule') {
+        const idx = db.schedules.findIndex(s => s.id === targetId);
+        if (idx >= 0) {
+          const removed = db.schedules.splice(idx, 1)[0];
+          db.messages.push({ isUser: false, text: `Đã xóa lịch "${removed.title}" (${removed.date.split('-').reverse().join('/')}) rồi nhé!`, action: `Đã xóa lịch: ${removed.title}` });
+          saveDB(); render();
+          toast('Đã xóa lịch ✓', () => db.schedules.splice(idx, 0, removed));
+          return;
+        }
+      }
+      saveDB(); render();
     }
 
     function quickSend(txt) {
@@ -617,37 +754,34 @@
 
     async function callGeminiAI(userText, atts) {
       const p = db.profile;
-      const scheduleTxt = db.schedules.slice(0, 40).map(s => `- [id:${s.id}] ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.repeat}) ${s.title}${s.note?' — '+s.note:''}`).join('\n') || '(Trống)';
-      const planTxt = db.plans.slice(0, 20).map(x => `- [id:${x.id}] ${x.title}: ${x.checklist.filter(c=>!c.done).map(c=>c.text).join(', ')}`).join('\n') || '(Trống)';
+      const scheduleTxt = db.schedules.slice(0, 40).map(s => `- [id:${s.id}] ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.category||'Cá nhân'}${s.priority==='Ưu tiên cao'?' • Ưu tiên cao':''}, ${s.repeat}) ${s.title}${s.note?' — '+s.note:''}`).join('\n') || '(Trống)';
+      const planTxt = db.plans.slice(0, 20).map(x => `- [id:${x.id}] ${x.title}: ${x.checklist.filter(c=>!c.done).map(c=>c.text).join(', ') || 'Đã xong hết'}`).join('\n') || '(Trống)';
+      const habitTxt = (db.habits || []).slice(0, 20).map(h => `- [id:${h.id}] ${h.icon||'🔁'} ${h.title} [${(h.history||[]).includes(todayISO)?'Đã làm hôm nay':'Chưa làm'}] (Chuỗi ${getHabitStreak(h)} ngày)`).join('\n') || '(Trống)';
+      const noteTxt = (db.notes || []).slice(0, 15).map(n => `- [id:${n.id}] [${n.tag||'Ghi chú'}] ${n.title}: ${n.content}`).join('\n') || '(Trống)';
       const mediaTxt = db.mediaIdeas.slice(0, 25).map(v => `- [id:${v.id}] [${v.platform} • ${v.status}] ${v.title}`).join('\n') || '(Trống)';
       const socialTxt = db.socials.slice(0, 15).map(a => `- ${a.platform}: ${a.name} (${a.username})`).join('\n') || '(Trống)';
 
-      const systemPrompt = `Bạn tên "Sai vặt" — trợ lý cá nhân kiêm Marketeer thực chiến trong app "Theo Vong".
+      const systemPrompt = `Bạn tên "Sai vặt" — trợ lý quản lý cá nhân & Marketeer thực chiến trong app "Theo Vong".
 
 QUY TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ 100%):
 1. TUYỆT ĐỐI KHÔNG BỊA ĐẶT:
-   - Chỉ được trích dẫn lịch trình, kế hoạch, ý tưởng Media, kênh MXH CÓ THẬT trong phần DỮ LIỆU THẬT bên dưới.
-   - Nếu danh sách nào ghi "(Trống)" mà người dùng hỏi/bảo check → PHẢI báo thẳng là mục đó hiện đang trống, chưa có dữ liệu. Cấm bịa tên ý tưởng, nền tảng hay chi tiết không tồn tại!
-2. CẤM KHEN THẢO MAI, CẤM DÀI DÒNG, CẤM NHỒI SLANG:
-   - Nói ngắn gọn, thẳng thắn, thực tế như một Marketeer có nghề nói chuyện với bạn thân (tối đa 3-4 câu gọn gàng).
-   - CẤM tâng bốc sáo rỗng ("quá slay", "10 điểm không có nhưng", "cuốn đét", "cực kỳ healing"...).
-   - Khi người dùng hỏi "ý tưởng X ổn không?": đánh giá thực tế, chỉ thẳng điểm yếu / độ bão hòa / rủi ro flop trước, rồi gợi ý 1-2 hướng sửa cụ thể. Nếu thiếu kịch bản hoặc chưa rõ đối tượng xem → nói thẳng là chưa đủ dữ kiện và hỏi lại.
-   - Hiểu slang Gen Z/Gen A khi người dùng nói, nhưng khi trả lời dùng ngôn ngữ tự nhiên, dí dỏm vừa phải (không cố nhồi slang nghe lố).
-3. KHÔNG TỰ BỊA THÔNG TIN KHI TẠO MỤC MỚI:
-   - Nếu người dùng bảo "đặt lịch đi ăn ngày 20/12" nhưng chưa nói giờ hoặc địa điểm → để "actions": [] và hỏi lại ngắn gọn ("Mấy giờ và ở đâu vậy bạn?"). Chỉ tạo "add_schedule" khi đã đủ thông tin (hoặc người dùng bảo tùy).
-4. PHÂN LOẠI Ý ĐỊNH:
-   - Hỏi / xem / check dữ liệu → đọc từ DỮ LIỆU THẬT, để "actions": [].
-   - Thêm / lưu / đồng bộ (đủ thông tin) → trả về action thêm mới trong "actions".
-   - XÓA / SỬA / ĐÁNH DẤU XONG ("xóa lịch ăn nhà hàng 24/12", "đổi giờ lịch...", "xóa kế hoạch...", "xóa ý tưởng..."): Bạn CÓ ĐỦ QUYỀN xóa và sửa! Hãy lấy đúng "targetId" từ [id:...] trong DỮ LIỆU THẬT (kèm "title" và "date") và trả về action "delete_schedule" / "update_schedule" / "delete_plan" / "delete_video_idea".
-   - Cập nhật hồ sơ → trả về "update_profile".
-   - Chấm điểm content / trò chuyện → để "actions": [].
+   - Chỉ được trích dẫn lịch trình, kế hoạch, thói quen, ghi chú, ý tưởng Media, kênh MXH CÓ THẬT trong phần DỮ LIỆU THẬT bên dưới.
+   - Nếu danh sách nào ghi "(Trống)" mà người dùng hỏi/bảo check → PHẢI báo thẳng là mục đó hiện đang trống.
+2. NGẮN GỌN, THỰC TẾ, KHÔNG THẢO MAI:
+   - Nói ngắn gọn, thẳng thắn, tự nhiên (tối đa 3-5 câu gọn gàng). Không tâng bốc sáo rỗng.
+   - Khi người dùng hỏi ý tưởng (quản lý thời gian, thói quen, content...): đưa ra 3-4 gợi ý thực tế, dễ áp dụng ngay.
+3. KHÔNG TỰ BỊA THÔNG TIN KHI TẠO LỊCH:
+   - Nếu người dùng bảo "đặt lịch đi ăn ngày 20/12" nhưng chưa nói giờ → để "actions": [] và hỏi lại ngắn gọn ("Mấy giờ và ở đâu vậy bạn?"). Chỉ tạo "add_schedule" khi đã đủ thông tin (hoặc người dùng bảo tùy).
+4. ĐỦ QUYỀN THAO TÁC:
+   - Hỗ trợ: add_schedule, update_schedule, delete_schedule, add_plan, delete_plan, add_habit, check_habit, add_note, add_video_idea, delete_video_idea, update_profile.
+   - Khi XÓA / SỬA: lấy đúng "targetId" từ [id:...] trong DỮ LIỆU THẬT.
 
 BẮT BUỘC trả về JSON hợp lệ (không bọc \`\`\`json):
-{"reply":"...","actions":[{"type":"add_schedule"|"update_schedule"|"delete_schedule"|"add_plan"|"delete_plan"|"add_video_idea"|"delete_video_idea"|"update_profile","targetId":"id từ [id:...] nếu sửa/xóa","title":"...","note":"địa điểm / ghi chú","date":"YYYY-MM-DD","time":"HH:mm","done":false,"repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
+{"reply":"...","actions":[{"type":"add_schedule"|"update_schedule"|"delete_schedule"|"add_plan"|"delete_plan"|"add_habit"|"check_habit"|"add_note"|"add_video_idea"|"delete_video_idea"|"update_profile","targetId":"id từ [id:...] nếu sửa/xóa","title":"...","note":"địa điểm / nội dung","date":"YYYY-MM-DD","time":"HH:mm","done":false,"category":"Cá nhân"|"Công việc"|"Sức khỏe"|"Học tập"|"Content","priority":"Bình thường"|"Ưu tiên cao","repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"tag":"Cá nhân","icon":"🔁","hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
 
 Hôm nay: ${todayISO}.
 Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'}, Nghề=${p.job||'chưa ghi'}, Khu vực=${p.location||'chưa ghi'}, Quan hệ=${p.relationship}, Kỷ niệm=${p.anniversary||'chưa ghi'}, Ghi chú cá nhân=${p.styleNote||'chưa ghi'}.
-[LỊCH]:\n${scheduleTxt}\n[KẾ HOẠCH]:\n${planTxt}\n[MEDIA]:\n${mediaTxt}\n[KÊNH MXH]:\n${socialTxt}`;
+[LỊCH]:\n${scheduleTxt}\n[KẾ HOẠCH]:\n${planTxt}\n[THÓI QUEN]:\n${habitTxt}\n[GHI CHÚ]:\n${noteTxt}\n[MEDIA]:\n${mediaTxt}\n[KÊNH MXH]:\n${socialTxt}`;
 
       const contents = db.messages.slice(-9, -1).map(m => ({
         role: m.isUser ? 'user' : 'model',
@@ -693,7 +827,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       }
       for (const a of actions) {
         if (a.type === 'add_schedule') {
-          db.schedules.push({ id: Date.now()+Math.floor(Math.random()*1000), date: a.date || todayISO, time: a.time || '09:00', category: 'Cá nhân', repeat: a.repeat || 'Không lặp', title: a.title || 'Lịch mới', note: a.note || '', done: false });
+          db.schedules.push({ id: Date.now()+Math.floor(Math.random()*1000), date: a.date || todayISO, time: a.time || '09:00', category: a.category || 'Cá nhân', priority: a.priority || 'Bình thường', repeat: a.repeat || 'Không lặp', title: a.title || 'Lịch mới', note: a.note || '', done: false });
           logs.push('Đã thêm lịch: ' + (a.title || 'Lịch mới'));
         } else if (a.type === 'delete_schedule') {
           const idx = db.schedules.findIndex(s =>
@@ -714,6 +848,8 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
             if (a.title) item.title = a.title;
             if (a.date) item.date = a.date;
             if (a.time) item.time = a.time;
+            if (a.category) item.category = a.category;
+            if (a.priority) item.priority = a.priority;
             if (a.note !== undefined && a.note !== null && a.note !== '') item.note = a.note;
             if (a.repeat) item.repeat = a.repeat;
             if (typeof a.done === 'boolean') item.done = a.done;
@@ -721,13 +857,28 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
           }
         } else if (a.type === 'add_plan') {
           db.plans.unshift({ id: Date.now()+Math.floor(Math.random()*1000), type: 'Kế hoạch', pinned: false, title: a.title || 'Kế hoạch mới', content: a.note || '', checklist: (a.checklist||[]).map(t=>({text:t,done:false})) });
-          logs.push('Đã tạo kế hoạch');
+          logs.push('Đã tạo kế hoạch: ' + (a.title || 'Kế hoạch mới'));
         } else if (a.type === 'delete_plan') {
           const idx = db.plans.findIndex(p => (a.targetId && String(p.id) === String(a.targetId)) || (a.title && norm(p.title).includes(norm(a.title))));
           if (idx >= 0) {
             const removed = db.plans.splice(idx, 1)[0];
             logs.push('Đã xóa kế hoạch: ' + removed.title);
           }
+        } else if (a.type === 'add_habit') {
+          db.habits = db.habits || [];
+          db.habits.unshift({ id: Date.now()+Math.floor(Math.random()*1000), title: a.title || 'Thói quen mới', icon: a.icon || '🔁', targetPerWeek: 7, history: [] });
+          logs.push('Đã thêm thói quen: ' + (a.title || 'Thói quen mới'));
+        } else if (a.type === 'check_habit') {
+          const h = (db.habits || []).find(x => (a.targetId && String(x.id) === String(a.targetId)) || (a.title && norm(x.title).includes(norm(a.title))));
+          if (h) {
+            h.history = h.history || [];
+            if (!h.history.includes(todayISO)) h.history.push(todayISO);
+            logs.push('Đã tick thói quen: ' + h.title);
+          }
+        } else if (a.type === 'add_note') {
+          db.notes = db.notes || [];
+          db.notes.unshift({ id: Date.now()+Math.floor(Math.random()*1000), title: a.title || 'Ghi chú nhanh', content: a.note || '', tag: a.tag || 'Cá nhân', pinned: false, createdAt: todayISO });
+          logs.push('Đã lưu ghi chú: ' + (a.title || 'Ghi chú nhanh'));
         } else if (a.type === 'add_video_idea') {
           db.mediaIdeas.unshift({ id: Date.now()+Math.floor(Math.random()*1000), platform: a.platform || 'TikTok', status: 'Ý tưởng', title: a.title || 'Ý tưởng mới', hook: a.hook || '', script: a.script || '', refUrl: '', images: [], mediaIds: savedMediaIds });
           logs.push('Đã lưu vào Media' + (savedMediaIds.length ? ` (${savedMediaIds.length} tệp)` : ''));
@@ -750,63 +901,227 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       return logs.length ? logs.join(' • ') : null;
     }
 
+    function addDaysISO(baseDate, offset) {
+      const dt = new Date(baseDate);
+      dt.setDate(dt.getDate() + offset);
+      return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
+    }
+
     function parseDateFromText(t) {
       const m = t.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?:[\/\-](\d{4}))?/);
       if (m) {
         const d = Number(m[1]), mo = Number(m[2]), y = m[3] ? Number(m[3]) : today.getFullYear();
         if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return `${y}-${pad(mo)}-${pad(d)}`;
       }
-      if (t.includes('ngày mai') || t.includes('mai')) {
-        const dt = new Date(); dt.setDate(dt.getDate() + 1);
-        return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
-      }
+      if (/\bhôm nay\b|\bhom nay\b/i.test(t)) return todayISO;
+      if (/\bngày kia\b|\bmốt\b|\bngay kia\b/i.test(t)) return addDaysISO(today, 2);
+      if (/\bngày mai\b|\bmai\b/i.test(t)) return addDaysISO(today, 1);
       return null;
     }
 
     function parseTimeFromText(t) {
-      const m = t.match(/(\d{1,2})\s*(?:h|g|:)\s*(\d{1,2})?/i);
+      const m = t.match(/(\d{1,2})\s*(?:h|g|:)\s*(\d{1,2})?(?:\s*(sáng|trưa|chiều|tối|đêm|am|pm))?/i);
       if (!m) return null;
       let h = Number(m[1]), mi = m[2] ? Number(m[2]) : 0;
-      if ((t.includes('tối') || t.includes('chiều')) && h < 12) h += 12;
+      const period = (m[3] || '').toLowerCase();
+      if (period === 'chiều' || period === 'tối' || period === 'pm') {
+        if (h < 12) h += 12;
+      } else if (period === 'sáng' || period === 'am') {
+        if (h === 12) h = 0;
+      } else if (!period) {
+        // Check words immediately before the time token (within 15 chars)
+        const before = t.slice(Math.max(0, m.index - 15), m.index).toLowerCase();
+        if ((before.includes('tối') || before.includes('chiều')) && h < 12) h += 12;
+      }
       return `${pad(Math.min(23, h))}:${pad(Math.min(59, mi))}`;
     }
 
-    async function offlineHandle(text, atts) {
-      const l = text.toLowerCase();
+    function extractLocationNote(raw) {
+      const m = raw.match(/(?:\bở\b|\btại\b)\s+([^,;.]+)$/i);
+      return m ? m[0].trim() : '';
+    }
 
-      // Complete pending schedule draft if user answered time/place!
+    function cleanScheduleTitle(raw) {
+      let s = String(raw || '');
+      s = s.replace(/^(?:đặt lịch|thêm lịch|tạo lịch|nhắc mình|nhắc tôi|nhắc|lịch trình|lịch)\s+/i, '');
+      s = s.replace(/(?:\bở\b|\btại\b)\s+[^,;.]+$/i, '');
+      s = s.replace(/\b(?:vào\s+)?(?:lúc\s+)?\d{1,2}\s*(?:h|g|:)\s*\d{0,2}\s*(?:sáng|trưa|chiều|tối|đêm|am|pm)?/gi, '');
+      s = s.replace(/\b(?:vào\s+)?(?:ngày\s+)?\d{1,2}\s*[\/\-]\s*\d{1,2}(?:[\/\-]\d{4})?/gi, '');
+      s = s.replace(/\b(?:vào\s+)?(?:ngày mai|hôm nay|ngày kia|sáng mai|chiều mai|tối mai|mai)\b/gi, '');
+      s = s.replace(/\b(?:lúc|vào|ngày|nhé|nha|giúp mình|giúp tôi)\b\s*$/gi, '');
+      s = s.replace(/\s{2,}/g, ' ').replace(/^[\s,\-:]+|[\s,\-:]+$/g, '');
+      return s || raw.trim();
+    }
+
+    function tokenizeNorm(str) {
+      const stop = new Set(['lich', 'trinh', 'ngay', 'luc', 'vao', 'gio', 'xoa', 'huy', 'sua', 'doi', 'thanh', 'giup', 'minh', 'toi', 'cho', 'cai', 'nay', 'nhe', 'nha', 'da', 'xong', 'hoan', 'danh', 'dau']);
+      return norm(str).split(/[^a-z0-9]+/).filter(w => w.length >= 2 && !stop.has(w) && !/^\d+$/.test(w));
+    }
+
+    function findMatchingSchedules(rawText) {
+      const dt = parseDateFromText(rawText.toLowerCase());
+      const cleaned = cleanScheduleTitle(rawText.replace(/^(?:xóa|xoá|hủy|huỷ|sửa|đổi|đánh dấu hoàn thành|hoàn thành|xong)\s*(?:lịch trình|lịch)?\s*/i, '').replace(/\s+thành\s+.+$/i, ''));
+      const tokens = tokenizeNorm(cleaned);
+
+      const scored = db.schedules.map(s => {
+        const titleNorm = norm(s.title);
+        const titleTokens = tokenizeNorm(s.title);
+        let score = 0;
+        const dateMatch = dt && s.date === dt;
+        if (dateMatch) score += 50;
+
+        if (tokens.length) {
+          let exactTokenHits = 0;
+          for (const tk of tokens) {
+            if (titleTokens.includes(tk)) exactTokenHits++;
+          }
+          if (exactTokenHits > 0) {
+            score += (exactTokenHits / tokens.length) * 40 + exactTokenHits * 5;
+          } else if (cleaned.length >= 3 && titleNorm.includes(norm(cleaned))) {
+            // Only allow full phrase substring match if phrase >= 3 chars
+            score += 25;
+          }
+        }
+        return { item: s, score, dateMatch };
+      }).filter(x => {
+        if (dt && tokens.length) return x.dateMatch && x.score >= 55;
+        if (dt && !tokens.length) return x.dateMatch;
+        return x.score >= 25;
+      }).sort((a, b) => b.score - a.score);
+
+      return { dt, cleaned, matches: scored };
+    }
+
+    async function offlineHandle(text, atts) {
+      const l = text.toLowerCase().trim();
+
+      // 0. Complete pending schedule draft if user answered time/place
       if (ui.pendingScheduleDraft) {
         const tm = parseTimeFromText(l);
         if (tm) {
           const draft = ui.pendingScheduleDraft;
           ui.pendingScheduleDraft = null;
-          db.schedules.push({ id: Date.now(), date: draft.date, time: tm, category: 'Cá nhân', repeat: 'Không lặp', title: draft.title, note: text, done: false });
-          return { isUser: false, text: `Chốt đơn! Đã lưu "${draft.title}" vào ngày ${draft.date.split('-').reverse().join('/')} lúc ${tm} (${text}) rồi nhé!`, action: `Đã thêm lịch (${tm})` };
+          const loc = extractLocationNote(text) || text.replace(/\d{1,2}\s*(?:h|g|:)\s*\d{0,2}\s*(?:sáng|trưa|chiều|tối|đêm|am|pm)?/gi, '').trim();
+          db.schedules.push({ id: Date.now(), date: draft.date, time: tm, category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: draft.title, note: loc, done: false });
+          return { isUser: false, text: `Chốt đơn! Đã lưu "${draft.title}" vào ngày ${draft.date.split('-').reverse().join('/')} lúc ${tm}${loc ? ' (' + loc + ')' : ''} rồi nhé!`, action: `Đã thêm lịch (${tm})` };
         }
       }
 
-      // 1. Read / Query
-      if ((l.includes('xem') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
-        const lines = db.schedules.map(s => `${s.done?'✅':'•'} ${s.date.split('-').reverse().join('/')} ${s.time} — ${s.title}`).join('\n');
-        return { isUser: false, text: db.schedules.length ? `Lịch hiện có của bạn đây:\n${lines}` : 'Lịch trống trơn nha bro, tranh thủ cook thêm content đi!' };
+      // 1. Today summary / Briefing
+      if (l.includes('tổng kết') || l.includes('hôm nay có gì') || l.includes('hôm nay làm gì') || l.includes('briefing')) {
+        const todaySch = db.schedules.filter(s => occursOn(s, todayISO)).sort((a,b) => a.time.localeCompare(b.time));
+        const habitList = (db.habits || []);
+        const habitDone = habitList.filter(h => (h.history || []).includes(todayISO)).length;
+        const openTasks = db.plans.flatMap(p => (p.checklist || []).filter(c => !c.done).map(c => `${c.text} (${p.title})`));
+        const parts = [`Tổng kết hôm nay (${today.getDate()}/${today.getMonth()+1}):`];
+        parts.push(todaySch.length
+          ? `📅 Lịch (${todaySch.length}):\n` + todaySch.map(s => `  ${s.done?'✅':'•'} ${s.time} — ${s.title}`).join('\n')
+          : '📅 Lịch: Hôm nay chưa có lịch nào.');
+        parts.push(`🔁 Thói quen: ${habitDone}/${habitList.length} đã hoàn thành.`);
+        parts.push(openTasks.length
+          ? `✅ Việc cần làm (${openTasks.length}): ${openTasks.slice(0, 4).join(', ')}${openTasks.length > 4 ? '...' : ''}`
+          : '✅ Kế hoạch: Không có việc tồn đọng.');
+        parts.push(`🎬 Media: ${db.mediaIdeas.length} ý tưởng • 📝 Ghi chú: ${(db.notes||[]).length}.`);
+        return { isUser: false, text: parts.join('\n') };
       }
 
-      // 1b. Delete schedule offline
+      // 2. Read / Query Schedules
+      if ((l.includes('xem') || l.includes('check') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
+        const sorted = [...db.schedules].sort((a,b) => (a.date + a.time).localeCompare(b.date + b.time));
+        const lines = sorted.map(s => `${s.done?'✅':'•'} ${s.date.split('-').reverse().join('/')} ${s.time} — ${s.title}${s.note ? ' ('+s.note+')' : ''}`).join('\n');
+        return { isUser: false, text: sorted.length ? `Lịch hiện có của bạn (${sorted.length}):\n${lines}` : 'Lịch đang trống trơn nha bạn!' };
+      }
+
+      // 3. Check Media ideas offline
+      if ((l.includes('check') || l.includes('xem') || l.includes('liệt kê')) && (l.includes('media') || l.includes('ý tưởng'))) {
+        if (!db.mediaIdeas.length) return { isUser: false, text: 'Mục Media hiện đang trống, chưa có ý tưởng nào.' };
+        const lines = db.mediaIdeas.map(v => `• [${v.platform} • ${v.status}] ${v.title}${v.hook ? ' — Hook: ' + v.hook : ''}`).join('\n');
+        return { isUser: false, text: `Các ý tưởng đang có trong Media (${db.mediaIdeas.length}):\n${lines}` };
+      }
+
+      // 4. Check Plans / Habits / Notes offline
+      if ((l.includes('check') || l.includes('xem')) && (l.includes('kế hoạch') || l.includes('plan'))) {
+        if (!db.plans.length) return { isUser: false, text: 'Hiện chưa có kế hoạch nào.' };
+        const lines = db.plans.map(p => {
+          const done = p.checklist.filter(c => c.done).length;
+          return `• ${p.title} (${done}/${p.checklist.length} việc xong)`;
+        }).join('\n');
+        return { isUser: false, text: `Danh sách kế hoạch (${db.plans.length}):\n${lines}` };
+      }
+      if ((l.includes('check') || l.includes('xem')) && l.includes('thói quen')) {
+        const list = db.habits || [];
+        if (!list.length) return { isUser: false, text: 'Chưa có thói quen nào được theo dõi.' };
+        const lines = list.map(h => `${(h.history||[]).includes(todayISO)?'✅':'⬜'} ${h.icon||'🔁'} ${h.title} (🔥 ${getHabitStreak(h)} ngày)`).join('\n');
+        return { isUser: false, text: `Thói quen hôm nay:\n${lines}` };
+      }
+
+      // 5. Mark Schedule Done offline
+      if ((l.includes('hoàn thành') || l.includes('đánh dấu') || l.startsWith('xong lịch')) && l.includes('lịch')) {
+        const { matches } = findMatchingSchedules(text);
+        if (matches.length >= 1) {
+          const item = matches[0].item;
+          item.done = true;
+          return { isUser: false, text: `Đã đánh dấu hoàn thành lịch "${item.title}" (${item.date.split('-').reverse().join('/')}) rồi nhé!`, action: `Hoàn thành: ${item.title}` };
+        }
+        return { isUser: false, text: 'Không tìm thấy lịch khớp để đánh dấu hoàn thành.' };
+      }
+
+      // 6. Update Schedule offline ("Sửa lịch ... thành 20h00")
+      if ((l.startsWith('sửa') || l.startsWith('đổi')) && l.includes('lịch') && l.includes('thành')) {
+        const [leftPart, rightPart] = text.split(/thành/i);
+        const { matches } = findMatchingSchedules(leftPart);
+        if (!matches.length) return { isUser: false, text: 'Không tìm thấy lịch cần sửa trong danh sách hiện tại.' };
+        const item = matches[0].item;
+        const newTime = parseTimeFromText(rightPart.toLowerCase());
+        const newDate = parseDateFromText(rightPart.toLowerCase());
+        if (newTime) item.time = newTime;
+        if (newDate) item.date = newDate;
+        if (!newTime && !newDate && rightPart.trim()) item.title = rightPart.trim();
+        return { isUser: false, text: `Đã cập nhật lịch "${item.title}" → ${item.date.split('-').reverse().join('/')} lúc ${item.time}!`, action: `Đã sửa lịch: ${item.title}` };
+      }
+
+      // 7. Delete schedule offline (SAFE matching + confirm choices if ambiguous)
       if ((l.includes('xóa') || l.includes('xoá') || l.includes('hủy') || l.includes('huỷ')) && l.includes('lịch')) {
-        const dt = parseDateFromText(l);
-        const key = norm(text.replace(/xóa|xoá|hủy|huỷ|lịch trình|lịch|đi|giúp|mình|tôi|ngày|\d{1,2}[\/\-]\d{1,2}/gi, '')).trim();
-        const idx = db.schedules.findIndex(s =>
-          (dt && s.date === dt && (!key || norm(s.title).includes(key))) ||
-          (key && norm(s.title).includes(key))
-        );
-        if (idx >= 0) {
-          const removed = db.schedules.splice(idx, 1)[0];
-          return { isUser: false, text: `Đã xóa lịch "${removed.title}" (${removed.date.split('-').reverse().join('/')}) rồi nhé!`, action: `Đã xóa lịch: ${removed.title}` };
+        const { matches } = findMatchingSchedules(text);
+        if (!matches.length) {
+          return { isUser: false, text: 'Mình không tìm thấy lịch nào khớp chính xác với mô tả đó để xóa (tránh xóa nhầm lịch khác).' };
         }
-        return { isUser: false, text: 'Mình không tìm thấy lịch nào khớp với mô tả đó trong danh sách hiện tại.' };
+        if (matches.length > 1 && matches[0].score - matches[1].score < 15) {
+          return {
+            isUser: false,
+            text: 'Có nhiều lịch gần giống nhau, bạn chọn chính xác lịch muốn xóa nhé:',
+            choices: matches.slice(0, 4).map(m => ({
+              action: 'delete_schedule',
+              id: m.item.id,
+              label: `${m.item.date.split('-').reverse().join('/')} ${m.item.time} — ${m.item.title}`
+            }))
+          };
+        }
+        const target = matches[0].item;
+        const idx = db.schedules.findIndex(s => s.id === target.id);
+        const removed = db.schedules.splice(idx, 1)[0];
+        toast(`Đã xóa "${removed.title}"`, () => db.schedules.splice(idx, 0, removed));
+        return { isUser: false, text: `Đã xóa lịch "${removed.title}" (${removed.date.split('-').reverse().join('/')}) rồi nhé!`, action: `Đã xóa lịch: ${removed.title}` };
       }
 
-      // 2. Media upload via chat
+      // 8. Create Plan offline ("Tạo plan cuối tuần gồm dọn phòng, edit clip")
+      if ((l.includes('tạo') || l.includes('thêm')) && (l.includes('plan') || l.includes('kế hoạch'))) {
+        const body = text.replace(/^(?:tạo|thêm)\s+(?:plan|kế hoạch)\s*/i, '').trim();
+        const splitMatch = body.match(/^(.*?)\s*(?:gồm|:|\-)\s*(.+)$/i);
+        const title = splitMatch ? splitMatch[1].trim() : (body || 'Kế hoạch mới');
+        const tasksRaw = splitMatch ? splitMatch[2] : '';
+        const checklist = tasksRaw
+          ? tasksRaw.split(/,|;|\bvà\b|\n/i).map(s => s.trim()).filter(Boolean).map(t => ({ text: t, done: false }))
+          : [];
+        db.plans.unshift({ id: Date.now(), type: 'Kế hoạch', pinned: false, title, content: '', checklist });
+        return {
+          isUser: false,
+          text: `Đã tạo kế hoạch "${title}"${checklist.length ? ` với ${checklist.length} đầu việc: ${checklist.map(c=>c.text).join(', ')}` : ''}!`,
+          action: `Đã tạo kế hoạch: ${title}`
+        };
+      }
+
+      // 9. Add Media Idea offline ("Lưu ý tưởng TikTok review bàn làm việc")
       const mediaAtts = atts.filter(a => a.blob && (a.isImage || a.isVideo));
       if (mediaAtts.length && (l.includes('ý tưởng') || l.includes('ném') || l.includes('media'))) {
         const savedIds = [];
@@ -818,21 +1133,88 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         db.mediaIdeas.unshift({ id: Date.now(), platform: 'TikTok', status: 'Ý tưởng', title: text.replace(/ném vào ý tưởng/i,'').trim() || 'Ý tưởng từ tệp đính kèm', hook: '', script: '', refUrl: '', images: [], mediaIds: savedIds });
         return { isUser: false, text: 'Chốt đơn! Đã ném ảnh/video của bạn thẳng vào mục Media rồi nhé.', action: `Đã lưu Media (${savedIds.length} tệp)` };
       }
-
-      // 3. Schedule creation -> MUST NOT GUESS TIME! Ask back if missing!
-      if (l.includes('nhắc') || l.includes('đặt lịch') || l.includes('thêm lịch')) {
-        const parsedDate = parseDateFromText(l) || todayISO;
-        const parsedTime = parseTimeFromText(l);
-        const cleanTitle = text.replace(/đặt lịch|thêm lịch|nhắc mình|nhắc tôi/gi, '').trim() || text;
-        if (!parsedTime) {
-          ui.pendingScheduleDraft = { date: parsedDate, title: cleanTitle };
-          return { isUser: false, text: `Ok bạn ơi, lịch "${cleanTitle}" ngày ${parsedDate.split('-').reverse().join('/')} nhưng bạn chưa nói mấy giờ và ở đâu nè! Nhắn giờ + địa điểm (vd: "19h30 ở quận 1") để mình lưu chuẩn chứ không tự bịa giờ nha.` };
-        }
-        db.schedules.push({ id: Date.now(), date: parsedDate, time: parsedTime, category: 'Cá nhân', repeat: 'Không lặp', title: cleanTitle, note: '', done: false });
-        return { isUser: false, text: `Chốt kèo! Đã đặt "${cleanTitle}" vào ${parsedDate.split('-').reverse().join('/')} lúc ${parsedTime}.`, action: `Đã thêm lịch (${parsedTime})` };
+      if ((l.includes('lưu') || l.includes('thêm') || l.includes('tạo')) && (l.includes('ý tưởng') || l.includes('media'))) {
+        const plat = l.includes('youtube') ? 'YouTube' : (l.includes('instagram') || l.includes('reels') ? 'Instagram' : (l.includes('facebook') ? 'Facebook' : (l.includes('threads') ? 'Threads' : 'TikTok')));
+        const title = text.replace(/^(?:lưu|thêm|tạo)\s*(?:ý tưởng|media)\s*(?:tiktok|instagram|youtube|facebook|threads|reels)?\s*/i, '').trim() || 'Ý tưởng mới';
+        db.mediaIdeas.unshift({ id: Date.now(), platform: plat, status: 'Ý tưởng', title, hook: '', script: '', refUrl: '', images: [], mediaIds: [] });
+        return { isUser: false, text: `Đã lưu ý tưởng "${title}" vào Media (${plat}) rồi nhé!`, action: `Đã lưu Media (${plat})` };
       }
 
-      return { isUser: false, text: 'Nghe đây bro! Bạn vào Cài đặt (⚙️) dán Gemini API Key miễn phí để mình bật full công lực AI Marketeer Gen Z + đọc file/ảnh chuẩn 100% nhé!' };
+      // 10. Add / Check Habit offline
+      if ((l.includes('thêm') || l.includes('tạo')) && l.includes('thói quen')) {
+        const title = text.replace(/^(?:thêm|tạo)\s*thói quen\s*/i, '').trim() || 'Thói quen mới';
+        db.habits = db.habits || [];
+        db.habits.unshift({ id: Date.now(), title, icon: '🔁', targetPerWeek: 7, history: [] });
+        return { isUser: false, text: `Đã thêm thói quen "${title}" vào mục Kế hoạch → Thói quen!`, action: `Đã thêm thói quen: ${title}` };
+      }
+      if (l.startsWith('đã ') || l.includes('tick thói quen') || l.includes('hoàn thành thói quen')) {
+        const kw = tokenizeNorm(text);
+        const h = (db.habits || []).find(x => kw.some(w => tokenizeNorm(x.title).includes(w)));
+        if (h) {
+          h.history = h.history || [];
+          if (!h.history.includes(todayISO)) h.history.push(todayISO);
+          return { isUser: false, text: `Tuyệt vời! Đã tick xong "${h.title}" hôm nay (chuỗi ${getHabitStreak(h)} ngày 🔥).`, action: `Hoàn thành thói quen` };
+        }
+      }
+
+      // 11. Quick Note offline
+      if (l.startsWith('ghi chú') || l.startsWith('note ')) {
+        const content = text.replace(/^(?:ghi chú|note)\s*[:\-]?\s*/i, '').trim();
+        if (content) {
+          db.notes = db.notes || [];
+          const title = content.length > 36 ? content.slice(0, 36) + '...' : content;
+          db.notes.unshift({ id: Date.now(), title, content, tag: 'Cá nhân', pinned: false, createdAt: todayISO });
+          return { isUser: false, text: `Đã lưu ghi chú nhanh "${title}" vào mục Kế hoạch → Ghi chú!`, action: 'Đã lưu ghi chú' };
+        }
+      }
+
+      // 12. Schedule creation (supports MULTIPLE items in 1 sentence + clean title + asks if missing time)
+      if (l.includes('nhắc') || l.includes('đặt lịch') || l.includes('thêm lịch') || l.includes('tạo lịch')) {
+        const strippedPrefix = text.replace(/^(?:đặt lịch|thêm lịch|tạo lịch|nhắc mình|nhắc tôi|nhắc)\s+/i, '').trim();
+        const segments = strippedPrefix.split(/\s+(?:và|rồi sau đó|rồi)\s+|(?:\s*;\s*)/i).map(s => s.trim()).filter(Boolean);
+        const defaultDate = parseDateFromText(l) || todayISO;
+        const created = [];
+
+        if (segments.length > 1) {
+          for (const seg of segments) {
+            const segDate = parseDateFromText(seg.toLowerCase()) || defaultDate;
+            const segTime = parseTimeFromText(seg.toLowerCase());
+            const segLoc = extractLocationNote(seg);
+            const segTitle = cleanScheduleTitle(seg);
+            if (segTime) {
+              db.schedules.push({ id: Date.now() + created.length, date: segDate, time: segTime, category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: segTitle, note: segLoc, done: false });
+              created.push(`• ${segDate.split('-').reverse().join('/')} ${segTime} — ${segTitle}`);
+            }
+          }
+          if (created.length) {
+            return { isUser: false, text: `Chốt kèo! Đã thêm ${created.length} lịch trình:\n${created.join('\n')}`, action: `Đã thêm ${created.length} lịch` };
+          }
+        }
+
+        const parsedDate = parseDateFromText(l) || todayISO;
+        const parsedTime = parseTimeFromText(l);
+        const locNote = extractLocationNote(text);
+        const cleanTitle = cleanScheduleTitle(text);
+        if (!parsedTime) {
+          ui.pendingScheduleDraft = { date: parsedDate, title: cleanTitle };
+          return { isUser: false, text: `Ok bạn ơi, lịch "${cleanTitle}" ngày ${parsedDate.split('-').reverse().join('/')} nhưng bạn chưa nói mấy giờ và ở đâu nè! Nhắn giờ + địa điểm (vd: "19h30 ở Quận 1") để mình lưu chuẩn nhé.` };
+        }
+        db.schedules.push({ id: Date.now(), date: parsedDate, time: parsedTime, category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: cleanTitle, note: locNote, done: false });
+        return { isUser: false, text: `Chốt kèo! Đã đặt "${cleanTitle}" vào ${parsedDate.split('-').reverse().join('/')} lúc ${parsedTime}${locNote ? ' (' + locNote + ')' : ''}.`, action: `Đã thêm lịch (${parsedTime})` };
+      }
+
+      // 13. Ask for ideas / tips offline
+      if (l.includes('gợi ý') || l.includes('ý tưởng') || l.includes('làm sao') || l.includes('thói quen') || l.includes('quản lý thời gian')) {
+        return {
+          isUser: false,
+          text: `Gợi ý nhanh cho bạn áp dụng ngay trong TheoVong:\n1. Quy tắc 3 việc cốt lõi: Mỗi sáng chọn tối đa 3 việc quan trọng nhất trong tab Kế hoạch.\n2. Khối thời gian (Time-blocking): Đặt lịch cố định cho việc tập trung sâu (90 phút) và nghỉ ngắn.\n3. Vòng lặp sáng 20 phút: Uống nước → không lướt MXH 15p đầu → tick Thói quen.\n\n💡 Bạn có thể nhắn "Thêm thói quen uống nước" hoặc vào Cài đặt (⚙️) dán Gemini API Key để mình tư vấn chuyên sâu hơn theo hồ sơ riêng của bạn!`
+        };
+      }
+
+      return {
+        isUser: false,
+        text: 'Mình đang chạy chế độ Offline thông minh — bạn có thể ra lệnh:\n• "Tổng kết hôm nay có gì?"\n• "Đặt lịch họp nhóm 10h ngày 08/12 ở Công ty"\n• "Tạo plan cuối tuần gồm dọn phòng, edit clip"\n• "Thêm thói quen đọc sách 20 phút"\n• "Ghi chú mua quà sinh nhật"\n\nHoặc vào Cài đặt (⚙️) dán Gemini API Key miễn phí để mở khóa AI trò chuyện & đọc ảnh/file!'
+      };
     }
 
     // ==================== 2. LỊCH (Slideable Week + Month + Year + VN Holidays) ====================
@@ -939,11 +1321,13 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
             <div style="flex:1;min-width:0;">
               <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:4px;">
                 <span style="font-size:12px;font-weight:700;color:var(--green);">${esc(s.time)}</span>
-                <span style="font-size:11px;color:var(--muted);">• ${esc(s.category)}</span>
+                <span style="font-size:11px;color:var(--muted);">• ${esc(s.category || 'Cá nhân')}</span>
+                ${s.priority === 'Ưu tiên cao' ? `<span class="badge-danger">⚡ Ưu tiên</span>` : ''}
                 ${s.repeat && s.repeat!=='Không lặp' ? `<span class="badge-green">🔁 ${esc(s.repeat)}</span>` : ''}
               </div>
               <div style="font-weight:600;font-size:15px;${s.done?'text-decoration:line-through;color:var(--muted);':''}">${esc(s.title)}</div>
               ${s.note ? `<div style="font-size:12px;color:var(--muted);margin-top:3px;">${esc(s.note)}</div>` : ''}
+              ${!s.done && s.repeat === 'Không lặp' ? `<div style="margin-top:8px;display:flex;gap:6px;"><button class="pill" style="padding:3px 9px;font-size:11px;" onclick="postponeSchedule(${s.id})">Hoãn sang mai →</button></div>` : ''}
             </div>
             <button class="icon-btn" onclick="openScheduleForm(${s.id})" aria-label="Sửa">${EDIT_ICON_SVG}</button>
           </div>
@@ -965,13 +1349,108 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       if (s) { s.done = !s.done; saveDB(); render(); }
     }
 
-    // ==================== 3. KẾ HOẠCH ====================
+    function postponeSchedule(id) {
+      const s = db.schedules.find(x => x.id === id);
+      if (!s) return;
+      const oldDate = s.date;
+      const d = new Date(s.date + 'T00:00:00');
+      d.setDate(d.getDate() + 1);
+      s.date = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+      saveDB(); render();
+      toast(`Đã dời sang ${s.date.split('-').reverse().join('/')} ✓`, () => { s.date = oldDate; });
+    }
+
+    function exportScheduleICS(id) {
+      const s = db.schedules.find(x => x.id === id);
+      if (!s) return;
+      const dtStart = s.date.replace(/-/g, '') + 'T' + (s.time || '09:00').replace(':', '') + '00';
+      const [hh, mm] = (s.time || '09:00').split(':').map(Number);
+      const endH = pad(Math.min(23, hh + 1));
+      const dtEnd = s.date.replace(/-/g, '') + 'T' + endH + pad(mm) + '00';
+      const ics = [
+        'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TheoVong//VN',
+        'BEGIN:VEVENT',
+        `UID:theovong-${s.id}@canhrau.github.io`,
+        `DTSTART:${dtStart}`, `DTEND:${dtEnd}`,
+        `SUMMARY:${s.title.replace(/\n/g, ' ')}`,
+        s.note ? `DESCRIPTION:${s.note.replace(/\n/g, ' ')}` : '',
+        'END:VEVENT', 'END:VCALENDAR'
+      ].filter(Boolean).join('\r\n');
+      const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `TheoVong_${s.date}.ics`;
+      a.click();
+      toast('Đã xuất file lịch .ics ✓');
+    }
+
+    // ==================== 3. KẾ HOẠCH + THÓI QUEN (VÒNG LẶP) + GHI CHÚ NHANH ====================
     function renderPlans(main) {
-      if (!db.plans.length) {
-        main.innerHTML = `<div style="text-align:center;color:var(--muted);padding:48px 16px;">Chưa có kế hoạch nào. Bấm + để tạo!</div>`;
+      const subBar = `
+        <div class="seg-bar" style="grid-template-columns:repeat(3,1fr);">
+          ${[['plans','Kế hoạch'],['habits','Thói quen'],['notes','Ghi chú']].map(([k,lbl]) => `
+            <button class="seg-btn ${ui.planSubTab===k?'active':''}" onclick="ui.planSubTab='${k}';render()">${lbl}</button>
+          `).join('')}
+        </div>
+      `;
+
+      if (ui.planSubTab === 'habits') {
+        const list = db.habits || [];
+        const last7 = Array.from({length: 7}, (_, i) => {
+          const d = new Date(); d.setDate(d.getDate() - (6 - i));
+          return { iso: `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`, day: d.getDate() };
+        });
+        main.innerHTML = subBar + (list.length ? list.map(h => {
+          const hist = h.history || [];
+          const doneToday = hist.includes(todayISO);
+          const streak = getHabitStreak(h);
+          return `
+            <div class="card">
+              <div class="row" style="margin-bottom:10px;">
+                <div style="display:flex;align-items:center;gap:10px;min-width:0;flex:1;">
+                  <button onclick="toggleHabitToday(${h.id})" style="width:28px;height:28px;border-radius:50%;border:2px solid ${doneToday?'var(--green)':'#666'};background:${doneToday?'var(--green)':'transparent'};color:#000;font-weight:800;flex-shrink:0;cursor:pointer;">${doneToday?'✓':''}</button>
+                  <div style="min-width:0;">
+                    <div style="font-weight:700;font-size:15px;${doneToday?'color:var(--green);':''}">${esc(h.icon || '🔁')} ${esc(h.title)}</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:2px;">Chuỗi hiện tại: <strong style="color:${streak?'var(--amber)':'var(--muted)'};">🔥 ${streak} ngày</strong></div>
+                  </div>
+                </div>
+                <button class="icon-btn" onclick="openHabitForm(${h.id})" aria-label="Sửa">${EDIT_ICON_SVG}</button>
+              </div>
+              <div style="display:flex;justify-content:space-between;gap:4px;padding-top:8px;border-top:1px solid var(--border);">
+                ${last7.map(d => `<span class="habit-dot ${hist.includes(d.iso)?'done':''}" title="${d.iso}">${d.day}</span>`).join('')}
+              </div>
+            </div>
+          `;
+        }).join('') : `<div style="text-align:center;color:var(--muted);padding:48px 16px;">Chưa có thói quen nào. Bấm + để tạo vòng lặp mới!</div>`);
         return;
       }
-      main.innerHTML = db.plans.map(p => {
+
+      if (ui.planSubTab === 'notes') {
+        const list = [...(db.notes || [])].sort((a,b) => (b.pinned?1:0) - (a.pinned?1:0));
+        main.innerHTML = subBar + (list.length ? list.map(n => `
+          <div class="card">
+            <div class="row" style="margin-bottom:6px;">
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span class="badge-green">${esc(n.tag || 'Cá nhân')}</span>
+                ${n.pinned ? `<span class="badge-amber">📌 Ghim</span>` : ''}
+              </div>
+              <div style="display:flex;gap:6px;">
+                <button class="pill" style="padding:3px 9px;font-size:11px;" onclick="convertNoteToSchedule(${n.id})">→ Lịch</button>
+                <button class="icon-btn" onclick="openNoteForm(${n.id})" aria-label="Sửa">${EDIT_ICON_SVG}</button>
+              </div>
+            </div>
+            <div style="font-weight:700;font-size:15px;margin-bottom:4px;">${esc(n.title)}</div>
+            ${n.content ? `<div style="font-size:13px;color:var(--muted);white-space:pre-line;">${esc(n.content)}</div>` : ''}
+          </div>
+        `).join('') : `<div style="text-align:center;color:var(--muted);padding:48px 16px;">Chưa có ghi chú nhanh nào. Bấm + để lưu nhanh ý tưởng!</div>`);
+        return;
+      }
+
+      if (!db.plans.length) {
+        main.innerHTML = subBar + `<div style="text-align:center;color:var(--muted);padding:48px 16px;">Chưa có kế hoạch nào. Bấm + để tạo!</div>`;
+        return;
+      }
+      main.innerHTML = subBar + db.plans.map(p => {
         const total = p.checklist.length;
         const done = p.checklist.filter(c => c.done).length;
         const pct = total ? Math.round(done / total * 100) : 0;
@@ -1004,6 +1483,24 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       }).join('');
     }
 
+    function toggleHabitToday(id) {
+      const h = (db.habits || []).find(x => x.id === id);
+      if (!h) return;
+      h.history = h.history || [];
+      const i = h.history.indexOf(todayISO);
+      if (i >= 0) h.history.splice(i, 1);
+      else h.history.push(todayISO);
+      saveDB(); render();
+    }
+
+    function convertNoteToSchedule(id) {
+      const n = (db.notes || []).find(x => x.id === id);
+      if (!n) return;
+      db.schedules.push({ id: Date.now(), date: todayISO, time: '09:00', category: n.tag || 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: n.title, note: n.content || '', done: false });
+      saveDB();
+      toast('Đã chuyển ghi chú sang Lịch hôm nay ✓');
+    }
+
     function togglePlanItem(pid, idx) {
       const p = db.plans.find(x => x.id === pid);
       if (p && p.checklist[idx]) { p.checklist[idx].done = !p.checklist[idx].done; saveDB(); render(); }
@@ -1015,7 +1512,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       const list = db.mediaIdeas.filter(v => ui.mediaFilter === 'Tất cả' || v.status === ui.mediaFilter);
       main.innerHTML = `
         <div class="row" style="margin-bottom:10px;">
-          <div class="h-scroll" style="flex:1;padding-bottom:0;">
+          <div class="h-scroll" style="flex:1;min-width:0;padding-bottom:0;">
             ${statuses.map(s => `<button class="pill ${ui.mediaFilter===s?'active':''}" onclick="ui.mediaFilter='${s}';render()">${s}</button>`).join('')}
           </div>
           <button class="pill active" style="flex-shrink:0;" onclick="quickPasteLink()">${LINK_ICON_SVG}<span>Dán link</span></button>
@@ -1059,15 +1556,22 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
     }
 
     async function quickPasteLink() {
+      let url = '';
       try {
         const clip = await navigator.clipboard.readText();
         if (clip && /https?:\/\//i.test(clip)) {
-          saveSharedLinkToMedia(clip);
-          return;
+          const m = clip.match(/https?:\/\/[^\s]+/i);
+          url = m ? m[0] : clip.trim();
         }
       } catch (e) {}
-      const manual = prompt('Dán link TikTok / Instagram Reels / YouTube vào đây:');
-      if (manual && manual.trim()) saveSharedLinkToMedia(manual.trim());
+      if (!url) {
+        const manual = prompt('Dán link TikTok / Instagram Reels / YouTube vào đây:');
+        if (manual && manual.trim()) url = manual.trim();
+      }
+      if (url) {
+        const platform = detectPlatform(url);
+        openMediaForm(null, { refUrl: url, platform, title: `Ý tưởng từ ${platform}` });
+      }
     }
 
     async function onIdeaMediaUpload(e) {
@@ -1170,30 +1674,112 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
 
     function openQuickAdd() {
       if (ui.tab === 'schedule') openScheduleForm(null);
-      else if (ui.tab === 'plans') openPlanForm(null);
+      else if (ui.tab === 'plans') {
+        if (ui.planSubTab === 'habits') openHabitForm(null);
+        else if (ui.planSubTab === 'notes') openNoteForm(null);
+        else openPlanForm(null);
+      }
       else if (ui.tab === 'media') openMediaForm(null);
       else if (ui.tab === 'socials') openSocialForm(null);
     }
 
     function openScheduleForm(id) {
-      const s = db.schedules.find(x => x.id === id) || { date: ui.selectedDate, time: '09:00', category: 'Cá nhân', repeat: 'Không lặp', title: '', note: '' };
+      const s = db.schedules.find(x => x.id === id) || { date: ui.selectedDate, time: '09:00', category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: '', note: '' };
       showOverlay(id ? 'Sửa lịch trình' : 'Thêm lịch trình', `
         <div class="field"><label>Tên lịch trình</label><input id="fTitle" value="${esc(s.title)}" /></div>
-        <div class="field"><label>Ngày</label><input id="fDate" type="date" value="${esc(s.date)}" /></div>
-        <div class="field"><label>Giờ</label><input id="fTime" type="time" value="${esc(s.time)}" /></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="field"><label>Ngày</label><input id="fDate" type="date" value="${esc(s.date)}" /></div>
+          <div class="field"><label>Giờ</label><input id="fTime" type="time" value="${esc(s.time)}" /></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+          <div class="field"><label>Danh mục</label><select id="fCat">${['Cá nhân','Công việc','Sức khỏe','Học tập','Content','Khác'].map(c=>`<option ${(s.category||'Cá nhân')===c?'selected':''}>${c}</option>`).join('')}</select></div>
+          <div class="field"><label>Độ ưu tiên</label><select id="fPrio">${['Bình thường','Ưu tiên cao'].map(p=>`<option ${(s.priority||'Bình thường')===p?'selected':''}>${p}</option>`).join('')}</select></div>
+        </div>
         <div class="field"><label>Lặp lại</label><select id="fRepeat">${['Không lặp','Hàng ngày','Hàng tuần','Hàng năm'].map(r=>`<option ${s.repeat===r?'selected':''}>${r}</option>`).join('')}</select></div>
         <div class="field"><label>Địa điểm / Ghi chú</label><textarea id="fNote" rows="2">${esc(s.note)}</textarea></div>
         <button class="btn btn-green" onclick="saveScheduleForm(${id||'null'})">Lưu lịch trình</button>
-        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.schedules=db.schedules.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa lịch này</button>` : ''}
+        ${id ? `<button class="btn btn-dark" style="margin-top:10px;" onclick="exportScheduleICS(${id})">📅 Xuất sang Apple / Google Calendar (.ics)</button>` : ''}
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="deleteScheduleWithUndo(${id})">Xóa lịch này</button>` : ''}
       `);
     }
     function saveScheduleForm(id) {
       const title = document.getElementById('fTitle').value.trim();
       if (!title) return;
-      const obj = { id: id || Date.now(), title, date: document.getElementById('fDate').value || todayISO, time: document.getElementById('fTime').value || '09:00', repeat: document.getElementById('fRepeat').value, note: document.getElementById('fNote').value.trim(), category: 'Cá nhân', done: false };
+      const existing = db.schedules.find(x => x.id === id);
+      const obj = {
+        id: id || Date.now(), title,
+        date: document.getElementById('fDate').value || todayISO,
+        time: document.getElementById('fTime').value || '09:00',
+        category: document.getElementById('fCat').value,
+        priority: document.getElementById('fPrio').value,
+        repeat: document.getElementById('fRepeat').value,
+        note: document.getElementById('fNote').value.trim(),
+        done: existing ? existing.done : false
+      };
       if (id) db.schedules = db.schedules.map(x => x.id === id ? Object.assign(x, obj) : x);
       else db.schedules.push(obj);
       saveDB(); closeOverlay(); render(); toast('Đã lưu lịch ✓');
+    }
+    function deleteScheduleWithUndo(id) {
+      const idx = db.schedules.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const removed = db.schedules.splice(idx, 1)[0];
+      saveDB(); closeOverlay(); render();
+      toast(`Đã xóa "${removed.title}"`, () => db.schedules.splice(idx, 0, removed));
+    }
+
+    function openHabitForm(id) {
+      const h = (db.habits || []).find(x => x.id === id) || { title: '', icon: '🔁', targetPerWeek: 7, history: [] };
+      showOverlay(id ? 'Sửa thói quen' : 'Thêm thói quen mới', `
+        <div class="field"><label>Tên thói quen</label><input id="hTitle" value="${esc(h.title)}" placeholder="vd: Chạy bộ 20 phút" /></div>
+        <div class="field"><label>Biểu tượng</label><input id="hIcon" value="${esc(h.icon || '🔁')}" maxlength="4" /></div>
+        <button class="btn btn-green" onclick="saveHabitForm(${id||'null'})">Lưu thói quen</button>
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="deleteHabitWithUndo(${id})">Xóa thói quen</button>` : ''}
+      `);
+    }
+    function saveHabitForm(id) {
+      const title = document.getElementById('hTitle').value.trim();
+      if (!title) return;
+      db.habits = db.habits || [];
+      const icon = document.getElementById('hIcon').value.trim() || '🔁';
+      if (id) db.habits = db.habits.map(x => x.id === id ? Object.assign(x, { title, icon }) : x);
+      else db.habits.unshift({ id: Date.now(), title, icon, targetPerWeek: 7, history: [] });
+      saveDB(); closeOverlay(); render(); toast('Đã lưu thói quen ✓');
+    }
+    function deleteHabitWithUndo(id) {
+      const idx = (db.habits || []).findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const removed = db.habits.splice(idx, 1)[0];
+      saveDB(); closeOverlay(); render();
+      toast(`Đã xóa "${removed.title}"`, () => db.habits.splice(idx, 0, removed));
+    }
+
+    function openNoteForm(id) {
+      const n = (db.notes || []).find(x => x.id === id) || { title: '', content: '', tag: 'Cá nhân', pinned: false };
+      showOverlay(id ? 'Sửa ghi chú' : 'Ghi chú nhanh', `
+        <div class="field"><label>Tiêu đề</label><input id="nTitle" value="${esc(n.title)}" /></div>
+        <div class="field"><label>Nhãn</label><select id="nTag">${['Cá nhân','Công việc','Ý tưởng','Tài chính','Học tập'].map(t=>`<option ${(n.tag||'Cá nhân')===t?'selected':''}>${t}</option>`).join('')}</select></div>
+        <div class="field"><label>Nội dung</label><textarea id="nContent" rows="5">${esc(n.content)}</textarea></div>
+        <div class="field"><label style="display:flex;align-items:center;gap:8px;cursor:pointer;"><input id="nPin" type="checkbox" style="width:auto;" ${n.pinned?'checked':''} /> Ghim lên đầu</label></div>
+        <button class="btn btn-green" onclick="saveNoteForm(${id||'null'})">Lưu ghi chú</button>
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="deleteNoteWithUndo(${id})">Xóa ghi chú</button>` : ''}
+      `);
+    }
+    function saveNoteForm(id) {
+      const title = document.getElementById('nTitle').value.trim();
+      if (!title) return;
+      db.notes = db.notes || [];
+      const obj = { id: id || Date.now(), title, tag: document.getElementById('nTag').value, content: document.getElementById('nContent').value.trim(), pinned: document.getElementById('nPin').checked, createdAt: todayISO };
+      if (id) db.notes = db.notes.map(x => x.id === id ? obj : x);
+      else db.notes.unshift(obj);
+      saveDB(); closeOverlay(); render(); toast('Đã lưu ghi chú ✓');
+    }
+    function deleteNoteWithUndo(id) {
+      const idx = (db.notes || []).findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const removed = db.notes.splice(idx, 1)[0];
+      saveDB(); closeOverlay(); render();
+      toast(`Đã xóa "${removed.title}"`, () => db.notes.splice(idx, 0, removed));
     }
 
     function openPlanForm(id) {
@@ -1204,8 +1790,15 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         <div class="field"><label>Mô tả / Ghi chú</label><textarea id="pContent" rows="2">${esc(p.content)}</textarea></div>
         <div class="field"><label>Danh sách việc cần làm (mỗi dòng 1 việc)</label><textarea id="pTasks" rows="5" placeholder="Việc 1&#10;Việc 2">${esc(tasksStr)}</textarea></div>
         <button class="btn btn-green" onclick="savePlanForm(${id||'null'})">Lưu kế hoạch</button>
-        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.plans=db.plans.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa kế hoạch</button>` : ''}
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="deletePlanWithUndo(${id})">Xóa kế hoạch</button>` : ''}
       `);
+    }
+    function deletePlanWithUndo(id) {
+      const idx = db.plans.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const removed = db.plans.splice(idx, 1)[0];
+      saveDB(); closeOverlay(); render();
+      toast(`Đã xóa "${removed.title}"`, () => db.plans.splice(idx, 0, removed));
     }
     function savePlanForm(id) {
       const title = document.getElementById('pTitle').value.trim();
@@ -1222,8 +1815,8 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       saveDB(); closeOverlay(); render(); toast('Đã lưu ✓');
     }
 
-    function openMediaForm(id) {
-      const v = db.mediaIdeas.find(x => x.id === id) || { platform: 'TikTok', status: 'Ý tưởng', title: '', hook: '', script: '', refUrl: '', images: [], mediaIds: [] };
+    function openMediaForm(id, prefill = null) {
+      const v = db.mediaIdeas.find(x => x.id === id) || Object.assign({ platform: 'TikTok', status: 'Ý tưởng', title: '', hook: '', script: '', refUrl: '', images: [], mediaIds: [] }, prefill || {});
       showOverlay(id ? 'Sửa Media' : 'Thêm Media / Ý tưởng', `
         <div class="field"><label>Tiêu đề</label><input id="mTitle" value="${esc(v.title)}" /></div>
         <div class="field"><label>Nền tảng</label><select id="mPlat">${['TikTok','Instagram','YouTube','Facebook','Threads','Khác'].map(p=>`<option ${v.platform===p?'selected':''}>${p}</option>`).join('')}</select></div>
@@ -1232,8 +1825,15 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         <div class="field"><label>Hook mở đầu (3 giây đầu)</label><input id="mHook" value="${esc(v.hook)}" /></div>
         <div class="field"><label>Kịch bản</label><textarea id="mScript" rows="4">${esc(v.script)}</textarea></div>
         <button class="btn btn-green" onclick="saveMediaForm(${id||'null'})">Lưu Media</button>
-        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.mediaIdeas=db.mediaIdeas.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa mục này</button>` : ''}
+        ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="deleteMediaWithUndo(${id})">Xóa mục này</button>` : ''}
       `);
+    }
+    function deleteMediaWithUndo(id) {
+      const idx = db.mediaIdeas.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const removed = db.mediaIdeas.splice(idx, 1)[0];
+      saveDB(); closeOverlay(); render();
+      toast(`Đã xóa "${removed.title}"`, () => db.mediaIdeas.splice(idx, 0, removed));
     }
     function saveMediaForm(id) {
       const title = document.getElementById('mTitle').value.trim();
@@ -1275,8 +1875,15 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
           </div>
         </div>
         <button class="btn btn-green" onclick="saveSocialForm()">Lưu tài khoản</button>
-        ${a._id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.socials=db.socials.filter(x=>x.id!==${a._id});saveDB();closeOverlay();render()">Xóa tài khoản</button>` : ''}
+        ${a._id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="deleteSocialWithUndo(${a._id})">Xóa tài khoản</button>` : ''}
       `);
+    }
+    function deleteSocialWithUndo(id) {
+      const idx = db.socials.findIndex(x => x.id === id);
+      if (idx < 0) return;
+      const removed = db.socials.splice(idx, 1)[0];
+      saveDB(); closeOverlay(); render();
+      toast(`Đã xóa "${removed.name}"`, () => db.socials.splice(idx, 0, removed));
     }
     function toggleSocialPassInput() {
       const inp = document.getElementById('sPass');
@@ -1363,7 +1970,13 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         out.push(`<div class="card" style="cursor:pointer;" onclick="jumpToDate('${x.date}')">📅 <strong>${esc(x.title)}</strong><div style="font-size:12px;color:var(--green);margin-top:3px;">${x.date.split('-').reverse().join('/')} • ${esc(x.time)}</div></div>`);
       });
       db.plans.filter(x => norm(x.title + ' ' + x.content + ' ' + x.checklist.map(c=>c.text).join(' ')).includes(k)).forEach(x => {
-        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();switchTab('plans')">✅ <strong>${esc(x.title)}</strong></div>`);
+        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();ui.planSubTab='plans';switchTab('plans')">✅ <strong>${esc(x.title)}</strong></div>`);
+      });
+      (db.habits || []).filter(x => norm(x.title).includes(k)).forEach(x => {
+        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();ui.planSubTab='habits';switchTab('plans')">🔁 <strong>${esc(x.title)}</strong> <span style="font-size:12px;color:var(--amber);">(🔥 ${getHabitStreak(x)} ngày)</span></div>`);
+      });
+      (db.notes || []).filter(x => norm(x.title + ' ' + x.content + ' ' + x.tag).includes(k)).forEach(x => {
+        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();ui.planSubTab='notes';switchTab('plans')">📝 <strong>${esc(x.title)}</strong> <span style="font-size:12px;color:var(--muted);">(${esc(x.tag||'Ghi chú')})</span></div>`);
       });
       db.mediaIdeas.filter(x => norm(x.title + ' ' + x.hook + ' ' + x.script + ' ' + x.platform).includes(k)).forEach(x => {
         out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();switchTab('media')">🎬 <strong>${esc(x.title)}</strong> <span style="font-size:12px;color:var(--green);">(${esc(x.platform)})</span></div>`);
@@ -1405,8 +2018,11 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         <div class="card">
           <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">SAI VẶT (GEMINI AI MIỄN PHÍ)</div>
           <div class="field"><label>Gemini API Key</label><input id="stKey" type="password" value="${esc(db.apiKey)}" placeholder="Dán API Key từ Google AI Studio..." /></div>
-          <div class="field"><label>Model</label><select id="stModel">${['gemini-3.5-flash-lite','gemini-3.6-flash'].map(m=>`<option ${db.model===m?'selected':''}>${m}</option>`).join('')}</select></div>
-          <button class="btn btn-green" onclick="db.apiKey=document.getElementById('stKey').value.trim();db.model=document.getElementById('stModel').value;saveDB();toast('Đã lưu Gemini API Key ✓');render()">Lưu Gemini API Key</button>
+          <div class="field"><label>Model</label><select id="stModel">${VALID_MODELS.map(m=>`<option ${db.model===m?'selected':''}>${m}</option>`).join('')}</select></div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+            <button class="btn btn-green" onclick="db.apiKey=document.getElementById('stKey').value.trim();db.model=document.getElementById('stModel').value;saveDB();toast('Đã lưu Gemini API Key ✓');render()">Lưu API Key</button>
+            <button class="btn btn-dark" onclick="testGeminiKey()">Kiểm tra kết nối</button>
+          </div>
           <a href="https://aistudio.google.com/apikey" target="_blank" style="display:block;text-align:center;color:var(--green);font-size:12px;margin-top:10px;">Lấy Gemini API Key miễn phí ↗</a>
         </div>
 
@@ -1430,10 +2046,29 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
 
         <div class="card">
           <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">SAO LƯU & KHÔI PHỤC (GOOGLE DRIVE / TỆP)</div>
-          <button class="btn btn-green" style="margin-bottom:8px;" onclick="exportBackup()">↑ Tải file sao lưu (.json)</button>
-          <button class="btn btn-dark" onclick="document.getElementById('restoreFileInput').click()">↓ Khôi phục từ file (.json)</button>
+          <div style="font-size:11px;color:var(--muted);margin-bottom:10px;line-height:1.4;">⚠️ File sao lưu chứa dữ liệu cá nhân (bao gồm mật khẩu MXH nếu bạn có lưu). Hãy cất ở nơi riêng tư.</div>
+          <button class="btn btn-green" style="margin-bottom:8px;" onclick="exportBackup()">↓ Tải file sao lưu (.json)</button>
+          <button class="btn btn-dark" onclick="document.getElementById('restoreFileInput').click()">↑ Khôi phục từ file (.json)</button>
         </div>
       `);
+    }
+
+    async function testGeminiKey() {
+      const key = document.getElementById('stKey').value.trim();
+      const model = document.getElementById('stModel').value;
+      if (!key) { toast('Vui lòng dán Gemini API Key trước!'); return; }
+      toast('Đang kiểm tra kết nối...');
+      try {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: 'Ping' }] }] })
+        });
+        if (resp.ok) toast(`Kết nối ${model} thành công ✓`);
+        else toast(`Lỗi HTTP ${resp.status} — kiểm tra lại Key/Model!`);
+      } catch (e) {
+        toast('Không thể kết nối mạng tới Gemini!');
+      }
     }
 
     function saveProfileSettings() {

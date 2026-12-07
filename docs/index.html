@@ -49,7 +49,7 @@
     .icon-btn:active { opacity: 0.7; transform: scale(0.95); }
     .flip-x { display: inline-block; transform: scaleX(-1); }
     #main {
-      flex: 1; overflow-y: auto; padding: 4px 16px 96px;
+      flex: 1; overflow-y: auto; padding: 4px 16px 100px;
       -webkit-overflow-scrolling: touch;
     }
     .card {
@@ -58,7 +58,7 @@
     }
     .pill {
       display: inline-flex; align-items: center; gap: 4px;
-      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
       border: 1px solid var(--border); background: var(--surface); color: var(--text); cursor: pointer;
     }
     .pill.active, .btn-green {
@@ -135,7 +135,11 @@
       border: 1px solid var(--border); border-radius: 12px;
       padding: 11px 12px; font-size: 14px; outline: none; font-family: inherit;
     }
-    .h-scroll { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px; scrollbar-width: none; }
+    .h-scroll {
+      display: flex; gap: 8px; overflow-x: auto; padding-bottom: 8px;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+      scroll-snap-type: x proximity;
+    }
     .h-scroll::-webkit-scrollbar { display: none; }
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; text-align: center; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
@@ -150,13 +154,25 @@
       background: var(--surface); color: #fff; font-size: 24px; font-weight: 600; cursor: pointer;
     }
     .pin-key:active { background: var(--elevated); }
+    .thumb-wrap {
+      position: relative; width: 72px; height: 72px; border-radius: 12px;
+      overflow: hidden; border: 1px solid var(--border); background: var(--elevated);
+      flex-shrink: 0; cursor: pointer;
+    }
+    .thumb-wrap img, .thumb-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .play-badge {
+      position: absolute; inset: 0; background: rgba(0,0,0,0.35);
+      display: flex; align-items: center; justify-content: center;
+      color: #fff; font-size: 20px; pointer-events: none;
+    }
   </style>
 </head>
 <body>
   <div id="app">
     <div class="topbar">
       <h1 id="pageTitle">Sai vặt</h1>
-      <div style="display:flex;gap:10px;">
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button id="clearChatBtn" class="icon-btn" onclick="clearChat()" title="Xóa cuộc trò chuyện" style="display:none;">🗑️</button>
         <button class="icon-btn" onclick="openSearch()" aria-label="Tìm kiếm">🔍</button>
         <button class="icon-btn" onclick="openSettings()" aria-label="Cài đặt">⚙️</button>
       </div>
@@ -206,7 +222,7 @@
   <!-- Hidden file inputs -->
   <input id="chatMediaFile" type="file" accept="image/*,video/*" multiple hidden onchange="onChatFiles(event,'media')" />
   <input id="chatDocFile" type="file" accept=".csv,.txt,.json,.md,.pdf" hidden onchange="onChatFiles(event,'doc')" />
-  <input id="mediaUploadInput" type="file" accept="image/*" multiple hidden onchange="onIdeaMediaUpload(event)" />
+  <input id="mediaUploadInput" type="file" accept="image/*,video/*" multiple hidden onchange="onIdeaMediaUpload(event)" />
   <input id="restoreFileInput" type="file" accept=".json" hidden onchange="onRestoreBackup(event)" />
 
   <script>
@@ -227,6 +243,67 @@
       '12-24': { title: 'Đêm Giáng sinh', pub: false },
       '12-25': { title: 'Lễ Giáng sinh (Noel)', pub: false }
     };
+
+    // ==================== IndexedDB for Photos & Videos ====================
+    const MediaDB = (() => {
+      let dbPromise = null;
+      const urlCache = new Map();
+      function open() {
+        if (dbPromise) return dbPromise;
+        dbPromise = new Promise((resolve, reject) => {
+          const req = indexedDB.open('theovong_media_db', 1);
+          req.onupgradeneeded = () => {
+            if (!req.result.objectStoreNames.contains('files')) {
+              req.result.createObjectStore('files', { keyPath: 'id' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        return dbPromise;
+      }
+      async function put(id, blob, isVideo, name) {
+        const d = await open();
+        return new Promise((res, rej) => {
+          const tx = d.transaction('files', 'readwrite');
+          tx.objectStore('files').put({ id, blob, isVideo, name });
+          tx.oncomplete = () => {
+            const url = URL.createObjectURL(blob);
+            urlCache.set(id, { url, isVideo, name });
+            res({ id, url, isVideo, name });
+          };
+          tx.onerror = () => rej(tx.error);
+        });
+      }
+      async function get(id) {
+        if (urlCache.has(id)) return urlCache.get(id);
+        const d = await open();
+        return new Promise((res) => {
+          const tx = d.transaction('files', 'readonly');
+          const r = tx.objectStore('files').get(id);
+          r.onsuccess = () => {
+            if (r.result && r.result.blob) {
+              const obj = { url: URL.createObjectURL(r.result.blob), isVideo: r.result.isVideo, name: r.result.name };
+              urlCache.set(id, obj);
+              res(obj);
+            } else res(null);
+          };
+          r.onerror = () => res(null);
+        });
+      }
+      async function remove(id) {
+        const d = await open();
+        urlCache.delete(id);
+        return new Promise((res) => {
+          const tx = d.transaction('files', 'readwrite');
+          tx.objectStore('files').delete(id);
+          tx.oncomplete = () => res();
+          tx.onerror = () => res();
+        });
+      }
+      function getCached(id) { return urlCache.get(id) || null; }
+      return { put, get, remove, getCached };
+    })();
 
     const today = new Date();
     const pad = (n) => String(n).padStart(2, '0');
@@ -257,21 +334,26 @@
           }
         ],
         mediaIdeas: [
-          { id: Date.now()+2, platform: 'TikTok', status: 'Ý tưởng', title: 'Một ngày làm việc tối giản', hook: '3 thói quen giúp làm việc nhanh gấp đôi', script: '', refUrl: '', images: [] }
+          { id: Date.now()+2, platform: 'TikTok', status: 'Ý tưởng', title: 'Một ngày làm việc tối giản', hook: '3 thói quen giúp làm việc nhanh gấp đôi', script: '', refUrl: '', images: [], mediaIds: [] }
         ],
         socials: [
           { id: Date.now()+3, platform: 'Instagram', name: 'Instagram Cá Nhân', username: '@instagram', url: 'https://www.instagram.com/instagram', loginMethod: 'Email', emailOrPhone: '', linkedProvider: 'Google', linkedAccountName: '', password: '', note: '' }
         ],
-        messages: [
-          { isUser: false, text: 'Ê bro, Sai vặt đây! Dán Gemini API Key miễn phí trong Cài đặt (⚙️) để bật full công lực Marketeer Gen Z — hỏi lịch, ném ảnh vào Media, đồng bộ file hay chém gió gì cũng cân hết!' }
-        ]
+        messages: [] // No default greeting bubble!
       };
     }
 
     let db = (() => {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) return Object.assign(defaultData(), JSON.parse(raw));
+        if (raw) {
+          const parsed = Object.assign(defaultData(), JSON.parse(raw));
+          // Clean old default greeting if it was the only message
+          if (parsed.messages.length === 1 && !parsed.messages[0].isUser && parsed.messages[0].text.includes('Sai vặt đây!')) {
+            parsed.messages = [];
+          }
+          return parsed;
+        }
       } catch (e) {}
       return defaultData();
     })();
@@ -285,6 +367,7 @@
       mediaFilter: 'Tất cả',
       showPass: {},
       pendingAtts: [],
+      pendingScheduleDraft: null,
       isSending: false,
       uploadingMediaId: null,
       unlocked: !db.lockEnabled
@@ -292,18 +375,55 @@
 
     function saveDB() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); }
-      catch (e) { toast('Bộ nhớ đầy, hãy xóa bớt ảnh lớn!'); }
+      catch (e) { toast('Bộ nhớ đầy!'); }
     }
 
     function toast(msg) {
       const el = document.getElementById('toast');
       el.textContent = msg; el.style.display = 'block';
       clearTimeout(window._tt);
-      window._tt = setTimeout(() => el.style.display = 'none', 2000);
+      window._tt = setTimeout(() => el.style.display = 'none', 2200);
     }
 
     function esc(s) {
       return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function norm(s) {
+      return String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd');
+    }
+
+    function detectPlatform(url) {
+      const l = url.toLowerCase();
+      if (l.includes('tiktok.com')) return 'TikTok';
+      if (l.includes('instagram.com') || l.includes('instagr.am')) return 'Instagram';
+      if (l.includes('youtube.com') || l.includes('youtu.be')) return 'YouTube';
+      if (l.includes('facebook.com') || l.includes('fb.watch') || l.includes('fb.com')) return 'Facebook';
+      if (l.includes('threads.net') || l.includes('threads.com')) return 'Threads';
+      return 'Khác';
+    }
+
+    function saveSharedLinkToMedia(rawInput, customTitle) {
+      const match = String(rawInput || '').match(/https?:\/\/[^\s]+/i);
+      const url = match ? match[0] : String(rawInput || '').trim();
+      if (!url) return false;
+      const platform = detectPlatform(url);
+      const title = (customTitle || '').trim() || `Ý tưởng hay từ ${platform}`;
+      db.mediaIdeas.unshift({
+        id: Date.now(),
+        platform,
+        status: 'Ý tưởng',
+        title,
+        hook: '',
+        script: '',
+        refUrl: url,
+        images: [],
+        mediaIds: []
+      });
+      saveDB();
+      switchTab('media');
+      toast(`Đã lưu link ${platform} vào Media ✓`);
+      return true;
     }
 
     function switchTab(t) {
@@ -312,8 +432,17 @@
       document.getElementById('pageTitle').textContent = titles[t];
       document.getElementById('fab').style.display = t === 'assistant' ? 'none' : 'flex';
       document.getElementById('chatBar').style.display = t === 'assistant' ? 'flex' : 'none';
+      document.getElementById('clearChatBtn').style.display = t === 'assistant' ? 'inline-flex' : 'none';
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === t));
       render();
+    }
+
+    function clearChat() {
+      db.messages = [];
+      ui.pendingScheduleDraft = null;
+      saveDB();
+      render();
+      toast('Đã xóa cuộc trò chuyện ✓');
     }
 
     function occursOn(item, iso) {
@@ -330,39 +459,68 @@
       return item.date === iso;
     }
 
+    async function hydrateMediaThumbnails() {
+      let updated = false;
+      for (const v of db.mediaIdeas) {
+        for (const m of (v.mediaIds || [])) {
+          if (!MediaDB.getCached(m.id)) {
+            const loaded = await MediaDB.get(m.id);
+            if (loaded) updated = true;
+          }
+        }
+      }
+      if (updated && ui.tab === 'media') renderMedia(document.getElementById('main'));
+    }
+
     function render() {
       const main = document.getElementById('main');
       if (ui.tab === 'assistant') renderAssistant(main);
       else if (ui.tab === 'schedule') renderSchedule(main);
       else if (ui.tab === 'plans') renderPlans(main);
-      else if (ui.tab === 'media') renderMedia(main);
+      else if (ui.tab === 'media') { renderMedia(main); hydrateMediaThumbnails(); }
       else if (ui.tab === 'socials') renderSocials(main);
     }
 
-    // ==================== 1. SAI VẶT ====================
+    // ==================== 1. SAI VẶT (No status banner, no greeting, logical questioning) ====================
+    const CHAT_SUGGESTIONS = [
+      'Xem lịch tuần tới xem có bận gì không',
+      'Đặt lịch đi ăn ngày 20/12',
+      'Ý tưởng clip 1 ngày tối giản ổn không bro?',
+      'Tạo plan cuối tuần gồm dọn phòng, edit clip'
+    ];
+
     function renderAssistant(main) {
-      const hasKey = !!db.apiKey.trim();
-      main.innerHTML = `
-        <div class="card" style="padding:10px 12px;display:flex;align-items:center;justify-content:space-between;">
-          <div style="display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted);">
-            <span style="width:8px;height:8px;border-radius:50%;background:${hasKey?'var(--green)':'var(--amber)'};"></span>
-            <span>${hasKey ? 'Gemini AI đã kết nối (' + esc(db.model) + ')' : 'Chế độ offline — Dán API Key trong Cài đặt'}</span>
-          </div>
-          ${!hasKey ? '<button class="pill active" style="padding:4px 10px;font-size:11px;" onclick="openSettings()">Dán Key</button>' : ''}
-        </div>
-        <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:64px;">
-          ${db.messages.map(m => `
-            <div style="display:flex;flex-direction:column;align-items:${m.isUser?'flex-end':'flex-start'};gap:5px;">
-              ${m.att ? `<span class="pill" style="font-size:11px;padding:3px 9px;">📎 ${esc(m.att)}</span>` : ''}
-              <div class="bubble ${m.isUser?'user':'ai'}">${esc(m.text)}</div>
-              ${m.action ? `<span class="badge-green">✓ ${esc(m.action)}</span>` : ''}
+      if (!db.messages.length && !ui.isSending) {
+        main.innerHTML = `
+          <div style="display:flex;flex-direction:column;justify-content:center;align-items:center;min-height:60vh;gap:14px;text-align:center;padding:12px 4px;">
+            <img src="./icon.png" style="width:58px;height:58px;border-radius:16px;border:1px solid var(--border);" />
+            <div style="font-size:13px;color:var(--muted);">Chọn nhanh hoặc nhắn bất cứ gì cho Sai vặt</div>
+            <div style="display:flex;flex-wrap:wrap;justify-content:center;gap:8px;max-width:340px;">
+              ${CHAT_SUGGESTIONS.map(s => `<button class="pill" onclick="quickSend('${esc(s)}')">${esc(s)}</button>`).join('')}
             </div>
-          `).join('')}
-          ${ui.isSending ? '<div style="font-size:12px;color:var(--muted);padding:4px;">Sai vặt đang nghĩ...</div>' : ''}
-        </div>
-      `;
+          </div>
+        `;
+      } else {
+        main.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:10px;padding-bottom:68px;">
+            ${db.messages.map(m => `
+              <div style="display:flex;flex-direction:column;align-items:${m.isUser?'flex-end':'flex-start'};gap:5px;">
+                ${m.att ? `<span class="pill" style="font-size:11px;padding:3px 9px;">📎 ${esc(m.att)}</span>` : ''}
+                <div class="bubble ${m.isUser?'user':'ai'}">${esc(m.text)}</div>
+                ${m.action ? `<span class="badge-green">✓ ${esc(m.action)}</span>` : ''}
+              </div>
+            `).join('')}
+            ${ui.isSending ? '<div style="font-size:12px;color:var(--muted);padding:4px;">Sai vặt đang nghĩ...</div>' : ''}
+          </div>
+        `;
+      }
       renderPendingAtts();
       main.scrollTop = main.scrollHeight;
+    }
+
+    function quickSend(txt) {
+      document.getElementById('chatInput').value = txt;
+      sendChat();
     }
 
     function renderPendingAtts() {
@@ -371,7 +529,7 @@
       box.style.display = 'flex';
       box.innerHTML = ui.pendingAtts.map((a, i) => `
         <span class="pill" style="font-size:11px;padding:4px 10px;">
-          ${a.isImage ? '🖼️' : '📄'} ${esc(a.name)}
+          ${a.isImage ? '🖼️' : (a.isVideo ? '🎬' : '📄')} ${esc(a.name)}
           <span onclick="ui.pendingAtts.splice(${i},1);renderPendingAtts()" style="margin-left:4px;color:var(--muted);">✕</span>
         </span>
       `).join('');
@@ -380,19 +538,26 @@
     function onChatFiles(e, kind) {
       const files = Array.from(e.target.files || []);
       files.forEach(file => {
-        if (kind === 'media' && file.type.startsWith('image/')) {
-          const reader = new FileReader();
-          reader.onload = () => {
-            const dataUrl = reader.result;
-            const b64 = dataUrl.split(',')[1];
-            ui.pendingAtts.push({ name: file.name, mime: file.type, isImage: true, dataUrl, b64 });
+        if (kind === 'media') {
+          const isVideo = file.type.startsWith('video/');
+          const isImage = file.type.startsWith('image/');
+          const att = { name: file.name, mime: file.type, isImage, isVideo, blob: file };
+          if (isImage) {
+            const reader = new FileReader();
+            reader.onload = () => {
+              att.b64 = reader.result.split(',')[1];
+              ui.pendingAtts.push(att);
+              renderPendingAtts();
+            };
+            reader.readAsDataURL(file);
+          } else {
+            ui.pendingAtts.push(att);
             renderPendingAtts();
-          };
-          reader.readAsDataURL(file);
+          }
         } else {
           const reader = new FileReader();
           reader.onload = () => {
-            ui.pendingAtts.push({ name: file.name, mime: 'text/plain', isImage: false, text: String(reader.result || '').slice(0, 12000) });
+            ui.pendingAtts.push({ name: file.name, mime: 'text/plain', isImage: false, isVideo: false, text: String(reader.result || '').slice(0, 12000) });
             renderPendingAtts();
           };
           reader.readAsText(file);
@@ -418,11 +583,11 @@
         try {
           replyMsg = await callGeminiAI(text, atts);
         } catch (err) {
-          replyMsg = offlineHandle(text, atts);
+          replyMsg = await offlineHandle(text, atts);
           replyMsg.text += `\n\n(Lỗi kết nối Gemini: ${err.message})`;
         }
       } else {
-        replyMsg = offlineHandle(text, atts);
+        replyMsg = await offlineHandle(text, atts);
       }
 
       ui.isSending = false;
@@ -432,21 +597,25 @@
 
     async function callGeminiAI(userText, atts) {
       const p = db.profile;
-      const scheduleTxt = db.schedules.slice(0, 30).map(s => `- ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.repeat}) ${s.title}`).join('\n') || '(Trống)';
+      const scheduleTxt = db.schedules.slice(0, 30).map(s => `- ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.repeat}) ${s.title}${s.note?' — '+s.note:''}`).join('\n') || '(Trống)';
       const planTxt = db.plans.slice(0, 15).map(x => `- ${x.title}: ${x.checklist.filter(c=>!c.done).map(c=>c.text).join(', ')}`).join('\n') || '(Trống)';
       const mediaTxt = db.mediaIdeas.slice(0, 20).map(v => `- [${v.platform} • ${v.status}] ${v.title}`).join('\n') || '(Trống)';
       const socialTxt = db.socials.slice(0, 15).map(a => `- ${a.platform}: ${a.name} (${a.username})`).join('\n') || '(Trống)';
 
       const systemPrompt = `Bạn tên "Sai vặt" — trợ lý cá nhân kiêm Marketeer/Content Strategist trong app "Theo Vong".
 TÍNH CÁCH: Hài hước, dí dỏm, thẳng thắn như bạn thân (không thảo mai), am hiểu slang Gen Z & Gen A (slay, flop, no cap, delulu, let him cook, aura, rizz, xu cà na, keo lỳ, hết cứu, 10 điểm không có nhưng...). Học theo văn phong và ghi chú cá nhân của chủ nhân.
-QUY TẮC 4 NHÓM Ý ĐỊNH:
-1. HỎI/XEM dữ liệu ("xem lịch tuần tới", "hôm nay bận gì không"): Đọc từ DỮ LIỆU THẬT bên dưới và trả lời, TUYỆT ĐỐI để "actions": [].
-2. THÊM/LƯU/ĐỒNG BỘ ("nhắc mình...", "ném vào ý tưởng", "đồng bộ vào lịch", "tạo plan"): Trả về action trong "actions".
-3. CẬP NHẬT HỒ SƠ ("đổi công việc...", "có người yêu rồi"): Trả về "update_profile".
-4. TRÒ CHUYỆN / GÓP Ý MARKETEER: Để "actions": [].
+
+QUY TẮC LOGIC TƯ DUY CỰC KỲ QUAN TRỌNG:
+1. KHÔNG BAO GIỜ TỰ BỊA THÔNG TIN CÒN THIẾU!
+   - Ví dụ: Khi người dùng nói "đặt lịch đi ăn ngày 20/12" nhưng CHƯA nói mấy giờ (và ở đâu) → TUYỆT ĐỐI KHÔNG tự bịa giờ 09:00 hay 20:00! Hãy để "actions": [] và hỏi lại ngắn gọn, tự nhiên: "Đi ăn ngày 20/12 lúc mấy giờ và ở đâu vậy bạn ơi?"
+   - Chỉ khi người dùng đã cung cấp đủ ngày + giờ (hoặc chủ động bảo "không cần giờ / tùy bạn") mới trả về action "add_schedule".
+2. HỎI/XEM DỮ LIỆU ("xem lịch tuần tới", "hôm nay bận gì không"): Đọc từ DỮ LIỆU THẬT bên dưới và liệt kê rõ ràng, TUYỆT ĐỐI để "actions": [].
+3. THÊM/LƯU/ĐỒNG BỘ: Khi đủ thông tin, trả về action tương ứng trong "actions".
+4. CẬP NHẬT HỒ SƠ ("đổi công việc...", "có người yêu rồi"): Trả về "update_profile".
+5. TRÒ CHUYỆN / CHẤM ĐIỂM CONTENT: Để "actions": [].
 
 BẮT BUỘC trả về JSON hợp lệ (không bọc \`\`\`json):
-{"reply":"...","actions":[{"type":"add_schedule"|"add_plan"|"add_video_idea"|"update_profile","title":"...","note":"...","date":"YYYY-MM-DD","time":"HH:mm","repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
+{"reply":"...","actions":[{"type":"add_schedule"|"add_plan"|"add_video_idea"|"update_profile","title":"...","note":"địa điểm / ghi chú","date":"YYYY-MM-DD","time":"HH:mm","repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
 
 Hôm nay: ${todayISO}.
 Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.job}, Khu vực=${p.location}, Quan hệ=${p.relationship}, Kỷ niệm=${p.anniversary}, Ghi chú cá nhân=${p.styleNote}.
@@ -479,14 +648,21 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       const json = await resp.json();
       const raw = json.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
       const parsed = JSON.parse(raw.replace(/```json|```/g, '').trim());
-      const actionSummary = runActions(parsed.actions || [], atts);
+      const actionSummary = await runActions(parsed.actions || [], atts);
       return { isUser: false, text: parsed.reply || raw, action: actionSummary };
     }
 
-    function runActions(actions, atts) {
+    async function runActions(actions, atts) {
       if (!actions.length) return null;
       const logs = [];
-      const imgs = atts.filter(a => a.isImage && a.dataUrl).map(a => a.dataUrl);
+      const savedMediaIds = [];
+      for (const a of atts) {
+        if (a.blob && (a.isImage || a.isVideo)) {
+          const mid = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+          await MediaDB.put(mid, a.blob, a.isVideo, a.name);
+          savedMediaIds.push({ id: mid, isVideo: a.isVideo });
+        }
+      }
       for (const a of actions) {
         if (a.type === 'add_schedule') {
           db.schedules.push({ id: Date.now()+Math.random(), date: a.date || todayISO, time: a.time || '09:00', category: 'Cá nhân', repeat: a.repeat || 'Không lặp', title: a.title || 'Lịch mới', note: a.note || '', done: false });
@@ -495,8 +671,8 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
           db.plans.unshift({ id: Date.now()+Math.random(), type: 'Kế hoạch', pinned: false, title: a.title || 'Kế hoạch mới', content: a.note || '', checklist: (a.checklist||[]).map(t=>({text:t,done:false})) });
           logs.push('Đã tạo kế hoạch');
         } else if (a.type === 'add_video_idea') {
-          db.mediaIdeas.unshift({ id: Date.now()+Math.random(), platform: a.platform || 'TikTok', status: 'Ý tưởng', title: a.title || 'Ý tưởng mới', hook: a.hook || '', script: a.script || '', refUrl: '', images: imgs });
-          logs.push('Đã lưu vào Media' + (imgs.length ? ` (${imgs.length} ảnh)` : ''));
+          db.mediaIdeas.unshift({ id: Date.now()+Math.random(), platform: a.platform || 'TikTok', status: 'Ý tưởng', title: a.title || 'Ý tưởng mới', hook: a.hook || '', script: a.script || '', refUrl: '', images: [], mediaIds: savedMediaIds });
+          logs.push('Đã lưu vào Media' + (savedMediaIds.length ? ` (${savedMediaIds.length} tệp)` : ''));
         } else if (a.type === 'update_profile') {
           if (a.profileName) db.profile.name = a.profileName;
           if (a.profileAge) db.profile.age = a.profileAge;
@@ -510,25 +686,77 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       return logs.length ? logs.join(' • ') : null;
     }
 
-    function offlineHandle(text, atts) {
-      const l = text.toLowerCase();
-      const imgs = atts.filter(a => a.isImage && a.dataUrl).map(a => a.dataUrl);
-      if ((l.includes('xem') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
-        const lines = db.schedules.map(s => `${s.done?'✅':'•'} ${s.date} ${s.time} — ${s.title}`).join('\n');
-        return { isUser: false, text: db.schedules.length ? `Lịch hiện có của bạn đây:\n${lines}` : 'Lịch trống trơn nha bro, tranh thủ cook thêm content đi!' };
+    function parseDateFromText(t) {
+      const m = t.match(/(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?:[\/\-](\d{4}))?/);
+      if (m) {
+        const d = Number(m[1]), mo = Number(m[2]), y = m[3] ? Number(m[3]) : today.getFullYear();
+        if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return `${y}-${pad(mo)}-${pad(d)}`;
       }
-      if (imgs.length && (l.includes('ý tưởng') || l.includes('ném') || l.includes('media'))) {
-        db.mediaIdeas.unshift({ id: Date.now(), platform: 'TikTok', status: 'Ý tưởng', title: text || 'Ý tưởng từ ảnh', hook: '', script: '', refUrl: '', images: imgs });
-        return { isUser: false, text: 'Chốt đơn! Đã ném ảnh của bạn thẳng vào mục Media rồi nhé.', action: `Đã lưu Media (${imgs.length} ảnh)` };
+      if (t.includes('ngày mai') || t.includes('mai')) {
+        const dt = new Date(); dt.setDate(dt.getDate() + 1);
+        return `${dt.getFullYear()}-${pad(dt.getMonth()+1)}-${pad(dt.getDate())}`;
       }
-      if (l.includes('nhắc') || l.includes('đặt lịch') || l.includes('thêm lịch')) {
-        db.schedules.push({ id: Date.now(), date: todayISO, time: '20:00', category: 'Cá nhân', repeat: 'Không lặp', title: text, note: '', done: false });
-        return { isUser: false, text: 'Ok đã ghim vào mục Lịch cho bạn rồi nha!', action: 'Đã thêm lịch trình' };
-      }
-      return { isUser: false, text: 'Nghe đây bro! Bạn vào Cài đặt (⚙️) dán Gemini API Key miễn phí để mình bật full công lực AI Marketeer + đọc file/ảnh chuẩn 100% nhé!' };
+      return null;
     }
 
-    // ==================== 2. LỊCH (Tuần / Tháng / Năm + Lễ VN) ====================
+    function parseTimeFromText(t) {
+      const m = t.match(/(\d{1,2})\s*(?:h|g|:)\s*(\d{1,2})?/i);
+      if (!m) return null;
+      let h = Number(m[1]), mi = m[2] ? Number(m[2]) : 0;
+      if ((t.includes('tối') || t.includes('chiều')) && h < 12) h += 12;
+      return `${pad(Math.min(23, h))}:${pad(Math.min(59, mi))}`;
+    }
+
+    async function offlineHandle(text, atts) {
+      const l = text.toLowerCase();
+
+      // Complete pending schedule draft if user answered time/place!
+      if (ui.pendingScheduleDraft) {
+        const tm = parseTimeFromText(l);
+        if (tm) {
+          const draft = ui.pendingScheduleDraft;
+          ui.pendingScheduleDraft = null;
+          db.schedules.push({ id: Date.now(), date: draft.date, time: tm, category: 'Cá nhân', repeat: 'Không lặp', title: draft.title, note: text, done: false });
+          return { isUser: false, text: `Chốt đơn! Đã lưu "${draft.title}" vào ngày ${draft.date.split('-').reverse().join('/')} lúc ${tm} (${text}) rồi nhé!`, action: `Đã thêm lịch (${tm})` };
+        }
+      }
+
+      // 1. Read / Query
+      if ((l.includes('xem') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
+        const lines = db.schedules.map(s => `${s.done?'✅':'•'} ${s.date.split('-').reverse().join('/')} ${s.time} — ${s.title}`).join('\n');
+        return { isUser: false, text: db.schedules.length ? `Lịch hiện có của bạn đây:\n${lines}` : 'Lịch trống trơn nha bro, tranh thủ cook thêm content đi!' };
+      }
+
+      // 2. Media upload via chat
+      const mediaAtts = atts.filter(a => a.blob && (a.isImage || a.isVideo));
+      if (mediaAtts.length && (l.includes('ý tưởng') || l.includes('ném') || l.includes('media'))) {
+        const savedIds = [];
+        for (const a of mediaAtts) {
+          const mid = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+          await MediaDB.put(mid, a.blob, a.isVideo, a.name);
+          savedIds.push({ id: mid, isVideo: a.isVideo });
+        }
+        db.mediaIdeas.unshift({ id: Date.now(), platform: 'TikTok', status: 'Ý tưởng', title: text.replace(/ném vào ý tưởng/i,'').trim() || 'Ý tưởng từ tệp đính kèm', hook: '', script: '', refUrl: '', images: [], mediaIds: savedIds });
+        return { isUser: false, text: 'Chốt đơn! Đã ném ảnh/video của bạn thẳng vào mục Media rồi nhé.', action: `Đã lưu Media (${savedIds.length} tệp)` };
+      }
+
+      // 3. Schedule creation -> MUST NOT GUESS TIME! Ask back if missing!
+      if (l.includes('nhắc') || l.includes('đặt lịch') || l.includes('thêm lịch')) {
+        const parsedDate = parseDateFromText(l) || todayISO;
+        const parsedTime = parseTimeFromText(l);
+        const cleanTitle = text.replace(/đặt lịch|thêm lịch|nhắc mình|nhắc tôi/gi, '').trim() || text;
+        if (!parsedTime) {
+          ui.pendingScheduleDraft = { date: parsedDate, title: cleanTitle };
+          return { isUser: false, text: `Ok bạn ơi, lịch "${cleanTitle}" ngày ${parsedDate.split('-').reverse().join('/')} nhưng bạn chưa nói mấy giờ và ở đâu nè! Nhắn giờ + địa điểm (vd: "19h30 ở quận 1") để mình lưu chuẩn chứ không tự bịa giờ nha.` };
+        }
+        db.schedules.push({ id: Date.now(), date: parsedDate, time: parsedTime, category: 'Cá nhân', repeat: 'Không lặp', title: cleanTitle, note: '', done: false });
+        return { isUser: false, text: `Chốt kèo! Đã đặt "${cleanTitle}" vào ${parsedDate.split('-').reverse().join('/')} lúc ${parsedTime}.`, action: `Đã thêm lịch (${parsedTime})` };
+      }
+
+      return { isUser: false, text: 'Nghe đây bro! Bạn vào Cài đặt (⚙️) dán Gemini API Key miễn phí để mình bật full công lực AI Marketeer Gen Z + đọc file/ảnh chuẩn 100% nhé!' };
+    }
+
+    // ==================== 2. LỊCH (Slideable Week + Month + Year + VN Holidays) ====================
     function renderSchedule(main) {
       const [, sm, sd] = ui.selectedDate.split('-').map(Number);
       const hol = VN_HOLIDAYS[`${sm}-${sd}`];
@@ -563,18 +791,20 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       }
 
       if (ui.calMode === 'week') {
+        // 41 continuous days (-20 .. +20) for smooth left/right sliding!
         const base = new Date(ui.selectedDate + 'T00:00:00');
         const wds = ['CN','T2','T3','T4','T5','T6','T7'];
-        html += `<div class="h-scroll">`;
-        for (let i = -2; i <= 4; i++) {
+        html += `<div id="weekStrip" class="h-scroll">`;
+        for (let i = -20; i <= 20; i++) {
           const d = new Date(base); d.setDate(base.getDate() + i);
           const iso = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
           const sel = iso === ui.selectedDate;
           const hasEv = db.schedules.some(s => occursOn(s, iso));
           const hasH = !!VN_HOLIDAYS[`${d.getMonth()+1}-${d.getDate()}`];
-          html += `<button onclick="ui.selectedDate='${iso}';ui.calMonth=${d.getMonth()+1};render()" style="flex-shrink:0;width:50px;height:72px;border-radius:16px;border:1px solid ${sel?'var(--green)':'var(--border)'};background:${sel?'var(--green)':'var(--surface)'};color:${sel?'#000':'#fff'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;cursor:pointer;">
-            <span style="font-size:11px;opacity:.75;">${wds[d.getDay()]}</span>
+          html += `<button data-iso="${iso}" onclick="ui.selectedDate='${iso}';ui.calMonth=${d.getMonth()+1};ui.calYear=${d.getFullYear()};render()" style="scroll-snap-align:center;flex-shrink:0;width:52px;height:74px;border-radius:16px;border:1px solid ${sel?'var(--green)':'var(--border)'};background:${sel?'var(--green)':'var(--surface)'};color:${sel?'#000':'#fff'};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;cursor:pointer;">
+            <span style="font-size:10px;opacity:.75;">${wds[d.getDay()]}</span>
             <strong style="font-size:16px;">${d.getDate()}</strong>
+            <span style="font-size:9px;opacity:.65;">T${d.getMonth()+1}</span>
             <div style="display:flex;gap:3px;height:5px;">
               ${hasEv ? `<span style="width:5px;height:5px;border-radius:50%;background:${sel?'#000':'var(--green)'};"></span>` : ''}
               ${hasH ? `<span style="width:5px;height:5px;border-radius:50%;background:var(--amber);"></span>` : ''}
@@ -612,11 +842,11 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
 
       html += `<div class="row" style="font-size:12px;color:var(--muted);margin:8px 2px 10px;">
         <span>Ngày ${sd}/${sm}/${ui.selectedDate.split('-')[0]}</span>
-        ${ui.selectedDate !== todayISO ? `<button class="pill active" style="padding:3px 10px;font-size:11px;" onclick="ui.selectedDate=todayISO;ui.calMonth=today.getMonth()+1;render()">Hôm nay</button>` : ''}
+        ${ui.selectedDate !== todayISO ? `<button class="pill active" style="padding:3px 10px;font-size:11px;" onclick="ui.selectedDate=todayISO;ui.calMonth=today.getMonth()+1;ui.calYear=today.getFullYear();render()">Hôm nay</button>` : ''}
       </div>`;
 
       if (hol) {
-        html += `<div class="card" style="background:var(--amber-muted);border-color:rgba(250,186,46,.3);padding:10px 14px;" class="row">
+        html += `<div class="card" style="background:var(--amber-muted);border-color:rgba(250,186,46,.3);padding:10px 14px;">
           <div class="row"><span style="font-size:13px;font-weight:700;color:#fff;">🎌 ${esc(hol.title)}</span>${hol.pub?'<span class="badge-amber" style="background:var(--amber);color:#000;">NGHỈ LỄ</span>':''}</div>
         </div>`;
       }
@@ -641,6 +871,14 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
         `).join('');
       }
       main.innerHTML = html;
+
+      // Center selected date chip smoothly in Week strip
+      if (ui.calMode === 'week') {
+        requestAnimationFrame(() => {
+          const activeBtn = document.querySelector(`#weekStrip button[data-iso="${ui.selectedDate}"]`);
+          if (activeBtn) activeBtn.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'instant' });
+        });
+      }
     }
 
     function toggleSch(id) {
@@ -692,50 +930,116 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       if (p && p.checklist[idx]) { p.checklist[idx].done = !p.checklist[idx].done; saveDB(); render(); }
     }
 
-    // ==================== 4. MEDIA ====================
+    // ==================== 4. MEDIA (Photos + Videos + Lightbox Viewer + Quick Paste Link) ====================
     function renderMedia(main) {
       const statuses = ['Tất cả','Ý tưởng','Đang viết','Đã quay','Đã đăng'];
       const list = db.mediaIdeas.filter(v => ui.mediaFilter === 'Tất cả' || v.status === ui.mediaFilter);
       main.innerHTML = `
-        <div class="h-scroll" style="margin-bottom:8px;">
-          ${statuses.map(s => `<button class="pill ${ui.mediaFilter===s?'active':''}" onclick="ui.mediaFilter='${s}';render()">${s}</button>`).join('')}
-        </div>
-        ${list.length ? list.map(v => `
-          <div class="card">
-            <div class="row" style="margin-bottom:8px;">
-              <div style="display:flex;gap:6px;">
-                <span class="pill" style="padding:3px 9px;font-size:11px;">${esc(v.platform)}</span>
-                <span class="badge-green">${esc(v.status)}</span>
-              </div>
-              <button class="icon-btn" onclick="openMediaForm(${v.id})"><span class="flip-x">✎</span></button>
-            </div>
-            <div style="font-weight:700;font-size:16px;margin-bottom:4px;">${esc(v.title)}</div>
-            ${v.hook ? `<div style="font-size:13px;color:var(--green);margin-bottom:4px;">Hook: ${esc(v.hook)}</div>` : ''}
-            ${v.script ? `<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">${esc(v.script)}</div>` : ''}
-            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;">
-              ${(v.images||[]).map(src => `<img src="${src}" style="width:68px;height:68px;border-radius:12px;object-fit:cover;border:1px solid var(--border);" />`).join('')}
-              <button onclick="ui.uploadingMediaId=${v.id};document.getElementById('mediaUploadInput').click()" style="height:68px;padding:0 12px;border-radius:12px;border:1px dashed var(--green);background:var(--green-muted);color:var(--green);font-size:12px;font-weight:700;cursor:pointer;">+ Ảnh</button>
-            </div>
+        <div class="row" style="margin-bottom:10px;">
+          <div class="h-scroll" style="flex:1;padding-bottom:0;">
+            ${statuses.map(s => `<button class="pill ${ui.mediaFilter===s?'active':''}" onclick="ui.mediaFilter='${s}';render()">${s}</button>`).join('')}
           </div>
-        `).join('') : '<div style="text-align:center;color:var(--muted);padding:40px;">Chưa có mục Media nào.</div>'}
+          <button class="pill active" style="flex-shrink:0;" onclick="quickPasteLink()">📋 Dán link</button>
+        </div>
+        ${list.length ? list.map(v => {
+          const legacyImgs = (v.images || []).map((src, idx) => `
+            <div class="thumb-wrap" onclick="openMediaLightbox(${v.id}, 'legacy', ${idx})">
+              <img src="${src}" />
+            </div>
+          `).join('');
+          const idbItems = (v.mediaIds || []).map((m, idx) => {
+            const cached = MediaDB.getCached(m.id);
+            if (!cached) return `<div class="thumb-wrap" style="display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted);">...</div>`;
+            return `
+              <div class="thumb-wrap" onclick="openMediaLightbox(${v.id}, 'idb', '${m.id}')">
+                ${m.isVideo ? `<video src="${cached.url}" muted playsinline></video><div class="play-badge">▶</div>` : `<img src="${cached.url}" />`}
+              </div>
+            `;
+          }).join('');
+          return `
+            <div class="card">
+              <div class="row" style="margin-bottom:8px;">
+                <div style="display:flex;gap:6px;">
+                  <span class="pill" style="padding:3px 9px;font-size:11px;">${esc(v.platform)}</span>
+                  <span class="badge-green">${esc(v.status)}</span>
+                </div>
+                <button class="icon-btn" onclick="openMediaForm(${v.id})"><span class="flip-x">✎</span></button>
+              </div>
+              <div style="font-weight:700;font-size:16px;margin-bottom:4px;">${esc(v.title)}</div>
+              ${v.hook ? `<div style="font-size:13px;color:var(--green);margin-bottom:4px;">Hook: ${esc(v.hook)}</div>` : ''}
+              ${v.script ? `<div style="font-size:13px;color:var(--muted);margin-bottom:8px;">${esc(v.script)}</div>` : ''}
+              ${v.refUrl ? `<a href="${esc(v.refUrl)}" target="_blank" rel="noopener" class="badge-green" style="text-decoration:none;margin-bottom:8px;">Mở video gốc (${esc(v.platform)}) ↗</a>` : ''}
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:6px;">
+                ${legacyImgs}${idbItems}
+                <button onclick="ui.uploadingMediaId=${v.id};document.getElementById('mediaUploadInput').click()" style="height:72px;padding:0 12px;border-radius:12px;border:1px dashed var(--green);background:var(--green-muted);color:var(--green);font-size:12px;font-weight:700;cursor:pointer;">+ Ảnh/Video</button>
+              </div>
+            </div>
+          `;
+        }).join('') : '<div style="text-align:center;color:var(--muted);padding:40px;">Chưa có mục Media nào.</div>'}
       `;
     }
 
-    function onIdeaMediaUpload(e) {
+    async function quickPasteLink() {
+      try {
+        const clip = await navigator.clipboard.readText();
+        if (clip && /https?:\/\//i.test(clip)) {
+          saveSharedLinkToMedia(clip);
+          return;
+        }
+      } catch (e) {}
+      const manual = prompt('Dán link TikTok / Instagram Reels / YouTube vào đây:');
+      if (manual && manual.trim()) saveSharedLinkToMedia(manual.trim());
+    }
+
+    async function onIdeaMediaUpload(e) {
       const v = db.mediaIdeas.find(x => x.id === ui.uploadingMediaId);
       const files = Array.from(e.target.files || []);
       if (v && files.length) {
-        files.forEach(file => {
-          const reader = new FileReader();
-          reader.onload = () => {
-            v.images = v.images || [];
-            v.images.push(reader.result);
-            saveDB(); render(); toast('Đã thêm ảnh vào Media ✓');
-          };
-          reader.readAsDataURL(file);
-        });
+        v.mediaIds = v.mediaIds || [];
+        for (const file of files) {
+          const isVideo = file.type.startsWith('video/');
+          const mid = 'm_' + Date.now() + '_' + Math.random().toString(36).slice(2,7);
+          await MediaDB.put(mid, file, isVideo, file.name);
+          v.mediaIds.push({ id: mid, isVideo });
+        }
+        saveDB(); render(); toast(`Đã tải ${files.length} ảnh/video vào Media ✓`);
       }
       e.target.value = '';
+    }
+
+    async function openMediaLightbox(ideaId, kind, key) {
+      const v = db.mediaIdeas.find(x => x.id === ideaId);
+      if (!v) return;
+      let src = '', isVideo = false;
+      if (kind === 'legacy') {
+        src = (v.images || [])[key] || '';
+      } else {
+        const obj = await MediaDB.get(key);
+        if (!obj) { toast('Không thể mở tệp này'); return; }
+        src = obj.url; isVideo = obj.isVideo;
+      }
+      showOverlay(
+        isVideo ? 'Xem Video' : 'Xem Ảnh',
+        `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:70vh;gap:16px;">
+          ${isVideo
+            ? `<video src="${src}" controls playsinline autoplay style="max-width:100%;max-height:66vh;border-radius:16px;background:#111;"></video>`
+            : `<img src="${src}" style="max-width:100%;max-height:68vh;border-radius:16px;object-fit:contain;" />`
+          }
+          <button class="btn btn-danger" style="max-width:260px;" onclick="deleteMediaAttachment(${ideaId}, '${kind}', '${key}')">Xóa ${isVideo?'video':'ảnh'} này</button>
+        </div>`
+      );
+    }
+
+    async function deleteMediaAttachment(ideaId, kind, key) {
+      const v = db.mediaIdeas.find(x => x.id === ideaId);
+      if (!v) return;
+      if (kind === 'legacy') {
+        v.images.splice(Number(key), 1);
+      } else {
+        await MediaDB.remove(key);
+        v.mediaIds = (v.mediaIds || []).filter(m => m.id !== key);
+      }
+      saveDB(); closeOverlay(); render(); toast('Đã xóa tệp ✓');
     }
 
     // ==================== 5. MXH ====================
@@ -768,10 +1072,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       }).join('');
     }
 
-    function copyTxt(t) {
-      navigator.clipboard?.writeText(t);
-      toast('Đã copy ✓');
-    }
+    function copyTxt(t) { navigator.clipboard?.writeText(t); toast('Đã copy ✓'); }
 
     // ==================== FORMS & OVERLAYS ====================
     function showOverlay(title, bodyHtml, rightBtnHtml = '') {
@@ -802,7 +1103,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
         <div class="field"><label>Ngày</label><input id="fDate" type="date" value="${esc(s.date)}" /></div>
         <div class="field"><label>Giờ</label><input id="fTime" type="time" value="${esc(s.time)}" /></div>
         <div class="field"><label>Lặp lại</label><select id="fRepeat">${['Không lặp','Hàng ngày','Hàng tuần','Hàng năm'].map(r=>`<option ${s.repeat===r?'selected':''}>${r}</option>`).join('')}</select></div>
-        <div class="field"><label>Ghi chú</label><textarea id="fNote" rows="2">${esc(s.note)}</textarea></div>
+        <div class="field"><label>Địa điểm / Ghi chú</label><textarea id="fNote" rows="2">${esc(s.note)}</textarea></div>
         <button class="btn btn-green" onclick="saveScheduleForm(${id||'null'})">Lưu lịch trình</button>
         ${id ? `<button class="btn btn-danger" style="margin-top:10px;" onclick="db.schedules=db.schedules.filter(x=>x.id!==${id});saveDB();closeOverlay();render()">Xóa lịch này</button>` : ''}
       `);
@@ -843,11 +1144,12 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
     }
 
     function openMediaForm(id) {
-      const v = db.mediaIdeas.find(x => x.id === id) || { platform: 'TikTok', status: 'Ý tưởng', title: '', hook: '', script: '', refUrl: '', images: [] };
+      const v = db.mediaIdeas.find(x => x.id === id) || { platform: 'TikTok', status: 'Ý tưởng', title: '', hook: '', script: '', refUrl: '', images: [], mediaIds: [] };
       showOverlay(id ? 'Sửa Media' : 'Thêm Media / Ý tưởng', `
         <div class="field"><label>Tiêu đề</label><input id="mTitle" value="${esc(v.title)}" /></div>
         <div class="field"><label>Nền tảng</label><select id="mPlat">${['TikTok','Instagram','YouTube','Facebook','Threads','Khác'].map(p=>`<option ${v.platform===p?'selected':''}>${p}</option>`).join('')}</select></div>
         <div class="field"><label>Trạng thái</label><select id="mStat">${['Ý tưởng','Đang viết','Đã quay','Đã đăng'].map(s=>`<option ${v.status===s?'selected':''}>${s}</option>`).join('')}</select></div>
+        <div class="field"><label>Link video tham khảo (TikTok / Reels...)</label><input id="mRef" value="${esc(v.refUrl)}" placeholder="https://..." /></div>
         <div class="field"><label>Hook mở đầu (3 giây đầu)</label><input id="mHook" value="${esc(v.hook)}" /></div>
         <div class="field"><label>Kịch bản</label><textarea id="mScript" rows="4">${esc(v.script)}</textarea></div>
         <button class="btn btn-green" onclick="saveMediaForm(${id||'null'})">Lưu Media</button>
@@ -858,7 +1160,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       const title = document.getElementById('mTitle').value.trim();
       if (!title) return;
       const old = db.mediaIdeas.find(x => x.id === id);
-      const obj = { id: id || Date.now(), title, platform: document.getElementById('mPlat').value, status: document.getElementById('mStat').value, hook: document.getElementById('mHook').value.trim(), script: document.getElementById('mScript').value.trim(), refUrl: '', images: old?.images || [] };
+      const obj = { id: id || Date.now(), title, platform: document.getElementById('mPlat').value, status: document.getElementById('mStat').value, refUrl: document.getElementById('mRef').value.trim(), hook: document.getElementById('mHook').value.trim(), script: document.getElementById('mScript').value.trim(), images: old?.images || [], mediaIds: old?.mediaIds || [] };
       if (id) db.mediaIdeas = db.mediaIdeas.map(x => x.id === id ? obj : x);
       else db.mediaIdeas.unshift(obj);
       saveDB(); closeOverlay(); render(); toast('Đã lưu Media ✓');
@@ -909,30 +1211,77 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       saveDB(); closeOverlay(); render(); toast('Đã lưu tài khoản MXH ✓');
     }
 
-    // ==================== TÌM KIẾM CHUNG ====================
+    // ==================== 6. TÌM KIẾM CHUNG THÔNG MINH (Hỗ trợ 24/12, Ngày lễ, Không dấu) ====================
     function openSearch() {
       showOverlay('Tìm kiếm chung', `
-        <div class="field"><input id="qIn" placeholder="Tìm lịch, kế hoạch, Media, MXH..." oninput="doSearch(this.value)" autofocus /></div>
+        <div class="field"><input id="qIn" placeholder="Gõ ngày (24/12), lịch, kế hoạch, Media, MXH..." oninput="doSearch(this.value)" autofocus /></div>
+        <div class="h-scroll" style="margin-bottom:10px;">
+          ${['24/12','25/12','30/4','TikTok'].map(t => `<button class="pill" onclick="document.getElementById('qIn').value='${t}';doSearch('${t}')">${t}</button>`).join('')}
+        </div>
         <div id="qRes"></div>
       `);
     }
-    function doSearch(q) {
-      const k = q.trim().toLowerCase();
-      const box = document.getElementById('qRes');
-      if (!k) { box.innerHTML = ''; return; }
-      const s = db.schedules.filter(x => x.title.toLowerCase().includes(k));
-      const p = db.plans.filter(x => x.title.toLowerCase().includes(k));
-      const m = db.mediaIdeas.filter(x => x.title.toLowerCase().includes(k));
-      const a = db.socials.filter(x => x.name.toLowerCase().includes(k) || x.username.toLowerCase().includes(k));
-      box.innerHTML = [
-        ...s.map(x => `<div class="card" onclick="closeOverlay();switchTab('schedule')">📅 ${esc(x.title)} <span style="color:var(--green);font-size:12px;">(${x.date})</span></div>`),
-        ...p.map(x => `<div class="card" onclick="closeOverlay();switchTab('plans')">✅ ${esc(x.title)}</div>`),
-        ...m.map(x => `<div class="card" onclick="closeOverlay();switchTab('media')">🎬 ${esc(x.title)}</div>`),
-        ...a.map(x => `<div class="card" onclick="closeOverlay();switchTab('socials')">@ ${esc(x.name)} (${esc(x.platform)})</div>`)
-      ].join('') || '<div style="color:var(--muted);text-align:center;padding:24px;">Không tìm thấy kết quả.</div>';
+
+    function jumpToDate(iso) {
+      const [y, m] = iso.split('-').map(Number);
+      ui.selectedDate = iso; ui.calYear = y; ui.calMonth = m; ui.calMode = 'week';
+      closeOverlay(); switchTab('schedule');
     }
 
-    // ==================== CÀI ĐẶT & HỒ SƠ CÁ NHÂN ====================
+    function doSearch(q) {
+      const raw = q.trim();
+      const box = document.getElementById('qRes');
+      if (!raw) { box.innerHTML = ''; return; }
+      const k = norm(raw);
+      const out = [];
+
+      // 1. Check if user typed a date like 24/12 or 24-12
+      const dm = raw.match(/^(\d{1,2})\s*[\/\-]\s*(\d{1,2})(?:[\/\-](\d{4}))?$/);
+      if (dm) {
+        const d = Number(dm[1]), m = Number(dm[2]), y = dm[3] ? Number(dm[3]) : today.getFullYear();
+        if (d >= 1 && d <= 31 && m >= 1 && m <= 12) {
+          const iso = `${y}-${pad(m)}-${pad(d)}`;
+          const hol = VN_HOLIDAYS[`${m}-${d}`];
+          if (hol) {
+            out.push(`<div class="card" style="background:var(--amber-muted);cursor:pointer;" onclick="jumpToDate('${iso}')">🎌 <strong>${esc(hol.title)}</strong> <span style="font-size:12px;color:var(--amber);">(${d}/${m}) → Xem lịch</span></div>`);
+          }
+          const matchedSch = db.schedules.filter(s => occursOn(s, iso));
+          matchedSch.forEach(x => {
+            out.push(`<div class="card" style="cursor:pointer;" onclick="jumpToDate('${iso}')">📅 <strong>${esc(x.title)}</strong><div style="font-size:12px;color:var(--green);margin-top:3px;">${d}/${m}/${y} • ${esc(x.time)} ${x.note?'• '+esc(x.note):''}</div></div>`);
+          });
+          if (!hol && !matchedSch.length) {
+            out.push(`<div class="card" style="cursor:pointer;" onclick="jumpToDate('${iso}')">📅 Ngày <strong>${d}/${m}/${y}</strong> hiện chưa có lịch trình → Bấm để mở ngày này & thêm lịch</div>`);
+          }
+        }
+      }
+
+      // 2. Search holidays by name
+      Object.entries(VN_HOLIDAYS).forEach(([md, h]) => {
+        if (norm(h.title).includes(k)) {
+          const [m, d] = md.split('-').map(Number);
+          const iso = `${today.getFullYear()}-${pad(m)}-${pad(d)}`;
+          out.push(`<div class="card" style="background:var(--amber-muted);cursor:pointer;" onclick="jumpToDate('${iso}')">🎌 <strong>${esc(h.title)}</strong> <span style="font-size:12px;">(${d}/${m})</span></div>`);
+        }
+      });
+
+      // 3. Deep search schedules, plans, media, socials (accent-insensitive)
+      db.schedules.filter(x => norm(x.title + ' ' + x.note + ' ' + x.category + ' ' + x.date).includes(k)).forEach(x => {
+        out.push(`<div class="card" style="cursor:pointer;" onclick="jumpToDate('${x.date}')">📅 <strong>${esc(x.title)}</strong><div style="font-size:12px;color:var(--green);margin-top:3px;">${x.date.split('-').reverse().join('/')} • ${esc(x.time)}</div></div>`);
+      });
+      db.plans.filter(x => norm(x.title + ' ' + x.content + ' ' + x.checklist.map(c=>c.text).join(' ')).includes(k)).forEach(x => {
+        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();switchTab('plans')">✅ <strong>${esc(x.title)}</strong></div>`);
+      });
+      db.mediaIdeas.filter(x => norm(x.title + ' ' + x.hook + ' ' + x.script + ' ' + x.platform).includes(k)).forEach(x => {
+        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();switchTab('media')">🎬 <strong>${esc(x.title)}</strong> <span style="font-size:12px;color:var(--green);">(${esc(x.platform)})</span></div>`);
+      });
+      db.socials.filter(x => norm(x.name + ' ' + x.username + ' ' + x.platform).includes(k)).forEach(x => {
+        out.push(`<div class="card" style="cursor:pointer;" onclick="closeOverlay();switchTab('socials')">@ <strong>${esc(x.name)}</strong> <span style="font-size:12px;color:var(--muted);">(${esc(x.platform)} • ${esc(x.username)})</span></div>`);
+      });
+
+      box.innerHTML = out.length ? out.join('') : '<div style="color:var(--muted);text-align:center;padding:24px;">Không tìm thấy kết quả phù hợp.</div>';
+    }
+
+    // ==================== CÀI ĐẶT, HỒ SƠ & HƯỚNG DẪN CHIA SẺ TIKTOK/REELS ====================
     function openSettings() {
       const p = db.profile;
       const hasPartner = p.relationship.includes('người yêu') || p.relationship.includes('kết hôn');
@@ -968,8 +1317,20 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
         </div>
 
         <div class="card">
-          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">BẢO MẬT (KHÓA MÃ PIN 4 SỐ)</div>
-          <div class="field"><label>Mã PIN 4 số (để trống để tắt khóa)</label><input id="stPin" type="password" maxlength="4" inputmode="numeric" value="${esc(db.pin)}" placeholder="Ví dụ: 1234" /></div>
+          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:8px;">CHIA SẺ TỪ TIKTOK / REELS VÀO MEDIA</div>
+          <div style="font-size:12px;color:var(--muted);line-height:1.5;">
+            Mở app <strong>Phím tắt (Shortcuts)</strong> trên iPhone → bấm <strong>+</strong> → bật <em>Hiển thị trong Bảng chia sẻ (Nhận URL)</em> → thêm tác vụ <strong>Mở URL</strong>:
+            <div style="background:#000;padding:8px;border-radius:8px;margin:6px 0;font-family:monospace;font-size:11px;color:var(--green);word-break:break-all;">https://canhrau.github.io/TheoVong/?share_url=[Đầu vào phím tắt]</div>
+            Đặt tên là <strong>Lưu vào Theo Vong</strong>. Từ đó bấm Chia sẻ trên TikTok/Reels chọn phím tắt này là tự lưu thẳng vào Media!
+          </div>
+        </div>
+
+        <div class="card">
+          <div style="font-size:12px;font-weight:700;color:var(--green);margin-bottom:10px;">BẢO MẬT & QUYỀN RIÊNG TƯ</div>
+          <div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.45;">
+            🔒 Toàn bộ dữ liệu được lưu <strong>100% cục bộ trên iPhone của bạn</strong>, không tải lên GitHub hay bất kỳ máy chủ nào. Người khác mở link web sẽ chỉ thấy 1 app trống.
+          </div>
+          <div class="field"><label>Mã PIN 4 số khóa app (để trống để tắt)</label><input id="stPin" type="password" maxlength="4" inputmode="numeric" value="${esc(db.pin)}" placeholder="Ví dụ: 1234" /></div>
           <button class="btn btn-dark" onclick="savePinSetting()">Lưu cài đặt khóa PIN</button>
         </div>
 
@@ -1014,7 +1375,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       a.href = URL.createObjectURL(blob);
       a.download = `TheoVong_Backup_${todayISO}.json`;
       a.click();
-      toast('Đã tải file sao lưu (hãy lưu vào Google Drive)');
+      toast('Đã tải file sao lưu (lưu vào Google Drive của bạn)');
     }
 
     function onRestoreBackup(e) {
@@ -1063,11 +1424,29 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age}, Nghề=${p.j
       }
     }
 
+    // Auto-lock when leaving app if PIN enabled
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden && db.lockEnabled && db.pin) {
+        ui.unlocked = false;
+      } else if (!document.hidden && db.lockEnabled && db.pin && !ui.unlocked) {
+        renderLock();
+      }
+    });
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    switchTab('assistant');
+    // Handle incoming shared URL (?share_url=... from iPhone Shortcuts)
+    const params = new URLSearchParams(location.search);
+    const sharedUrl = params.get('share_url') || params.get('url') || params.get('text');
+    if (sharedUrl) {
+      history.replaceState({}, '', location.pathname);
+      saveSharedLinkToMedia(sharedUrl, params.get('title') || '');
+    } else {
+      switchTab('assistant');
+    }
+
     if (db.lockEnabled && db.pin) renderLock();
   </script>
 </body>

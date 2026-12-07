@@ -44,7 +44,7 @@ enum VietnamHolidayHelper {
         // 2. Lunar holidays (Âm lịch) using built-in Lunar calendar
         var lunarCal = Calendar(identifier: .chinese)
         lunarCal.timeZone = calendar.timeZone
-        let lunarComps = lunarCal.dateComponents([.month, .day, .isLeapMonth], from: date)
+        let lunarComps = lunarCal.dateComponents([.month, .day], from: date)
         if lunarComps.isLeapMonth != true, let lMonth = lunarComps.month, let lDay = lunarComps.day {
             switch (lMonth, lDay) {
             case (1, 1):

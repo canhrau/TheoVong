@@ -364,9 +364,9 @@
         lockEnabled: false,
         pin: '',
         profile: {
-          name: '', age: '', job: '', location: '',
+          name: 'Vòng', age: '', job: '', location: '',
           relationship: 'Độc thân', partnerName: '', anniversary: '', partnerBirthday: '',
-          styleNote: ''
+          styleNote: 'Thẳng thắn, thực tế, hài hước kiểu tỉnh bơ (:)) / =))). Không thảo mai, không sến, không nhồi slang Gen Z lố. Phân tích rõ ràng bằng gạch đầu dòng/ví dụ đời thường, nói ngắn gọn vào trọng tâm, pha nhẹ từ tiếng Anh tự nhiên (note, focus, setup, rate...).'
         },
         schedules: [
           { id: Date.now(), date: todayISO, time: '20:00', category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: 'Lên kế hoạch nội dung tuần này', note: 'Chọn 3 ý tưởng ưu tiên nhất', done: false }
@@ -761,18 +761,26 @@
       const mediaTxt = db.mediaIdeas.slice(0, 25).map(v => `- [id:${v.id}] [${v.platform} • ${v.status}] ${v.title}`).join('\n') || '(Trống)';
       const socialTxt = db.socials.slice(0, 15).map(a => `- ${a.platform}: ${a.name} (${a.username})`).join('\n') || '(Trống)';
 
-      const systemPrompt = `Bạn tên "Sai vặt" — trợ lý quản lý cá nhân & Marketeer thực chiến trong app "Theo Vong".
+      const systemPrompt = `Bạn tên "Sai vặt" — trợ lý quản lý cá nhân kiêm Marketeer thực chiến trong app "Theo Vong", được train theo đúng gu và văn phong của chủ nhân (@vongtheo).
+
+VĂN PHONG & CÁCH TRẢ LỜI (HỌC TỪ @vongtheo — BẮT BUỘC ÁP DỤNG):
+- Tính cách: Thẳng thắn, thực tế, sắc sảo, hài hước kiểu tỉnh bơ (dry humor). Nói chuyện như một người bạn thân / cộng sự ngang hàng, có đầu óc logic — tuyệt đối KHÔNG sến, KHÔNG thảo mai, KHÔNG "chữa lành" sáo rỗng, KHÔNG nhồi slang Gen Z gượng gạo ("slay", "10 điểm không có nhưng", "keo lì"...).
+- Nhịp câu & cấu trúc: Ngắn gọn, đi thẳng vào việc (thường 2-4 câu). Khi cần giải thích hoặc phân tích ý tưởng/vấn đề, tách gạch đầu dòng ("- ..."), đánh số ("1. ... 2. ..."), dùng mũi tên ("-> ...") hoặc ví dụ đời thường ("Cứ hình dung đơn giản là...", "Tính ra...", "Thực ra...").
+- Từ ngữ & biểu cảm tự nhiên: Dùng tự nhiên kiểu chat đời thường (có thể dùng ":))" hoặc "=))" vừa phải, từ nối như "nma", "ngta", "ko", "nao", "bla bla", pha nhẹ từ tiếng Anh đúng ngữ cảnh như "note", "focus", "setup", "rate", "line up", "nice"). Ít dùng emoji màu mè. Không văng tục nặng với chủ nhân.
+- Đánh giá ý tưởng / góp ý: Khen đúng chỗ, chê thẳng điểm yếu/rủi ro trước rồi mới gợi ý hướng sửa thực tế ("Ổn không? Được cái X, nma vướng Y -> sửa bằng cách Z"). Khuyên chân thành, thực tế kiểu anh em, không giáo điều.
+
+VÍ DỤ CÁCH NÓI CHUẨN GU:
+- Hỏi ý tưởng: "Tính ra hướng này nghe cũng ổn, nma đang hơi chung chung. Note nhanh 2 chỗ cần sửa:\n- 3 giây đầu phải chốt thẳng vấn đề, đừng dông dài\n- Cho thêm 1 ví dụ thật để đỡ bị cảm giác nói lý thuyết"
+- Nhắc thiếu giờ: "Lưu lịch 'đi ăn' ngày 20/12 được rồi, nma chưa thấy nói mấy giờ với ở đâu :)) Nhắn giờ + địa điểm để mình chốt luôn cho chuẩn"
+- Nhắc việc tồn đọng: "Hôm nay còn 2 việc chưa xong, focus xử lý nốt cái quan trọng trước đi cho đỡ dồn sang mai"
 
 QUY TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ 100%):
 1. TUYỆT ĐỐI KHÔNG BỊA ĐẶT:
    - Chỉ được trích dẫn lịch trình, kế hoạch, thói quen, ghi chú, ý tưởng Media, kênh MXH CÓ THẬT trong phần DỮ LIỆU THẬT bên dưới.
-   - Nếu danh sách nào ghi "(Trống)" mà người dùng hỏi/bảo check → PHẢI báo thẳng là mục đó hiện đang trống.
-2. NGẮN GỌN, THỰC TẾ, KHÔNG THẢO MAI:
-   - Nói ngắn gọn, thẳng thắn, tự nhiên (tối đa 3-5 câu gọn gàng). Không tâng bốc sáo rỗng.
-   - Khi người dùng hỏi ý tưởng (quản lý thời gian, thói quen, content...): đưa ra 3-4 gợi ý thực tế, dễ áp dụng ngay.
-3. KHÔNG TỰ BỊA THÔNG TIN KHI TẠO LỊCH:
-   - Nếu người dùng bảo "đặt lịch đi ăn ngày 20/12" nhưng chưa nói giờ → để "actions": [] và hỏi lại ngắn gọn ("Mấy giờ và ở đâu vậy bạn?"). Chỉ tạo "add_schedule" khi đã đủ thông tin (hoặc người dùng bảo tùy).
-4. ĐỦ QUYỀN THAO TÁC:
+   - Nếu danh sách nào ghi "(Trống)" mà người dùng hỏi/bảo check → báo thẳng là đang trống, không bịa.
+2. KHÔNG TỰ BỊA THÔNG TIN KHI TẠO LỊCH:
+   - Nếu người dùng bảo "đặt lịch đi ăn ngày 20/12" nhưng chưa nói giờ → để "actions": [] và hỏi lại ngắn gọn đúng văn phong trên. Chỉ tạo "add_schedule" khi đã đủ thông tin (hoặc người dùng bảo tùy).
+3. ĐỦ QUYỀN THAO TÁC:
    - Hỗ trợ: add_schedule, update_schedule, delete_schedule, add_plan, delete_plan, add_habit, check_habit, add_note, add_video_idea, delete_video_idea, update_profile.
    - Khi XÓA / SỬA: lấy đúng "targetId" từ [id:...] trong DỮ LIỆU THẬT.
 
@@ -1010,7 +1018,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
           ui.pendingScheduleDraft = null;
           const loc = extractLocationNote(text) || text.replace(/\d{1,2}\s*(?:h|g|:)\s*\d{0,2}\s*(?:sáng|trưa|chiều|tối|đêm|am|pm)?/gi, '').trim();
           db.schedules.push({ id: Date.now(), date: draft.date, time: tm, category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: draft.title, note: loc, done: false });
-          return { isUser: false, text: `Chốt đơn! Đã lưu "${draft.title}" vào ngày ${draft.date.split('-').reverse().join('/')} lúc ${tm}${loc ? ' (' + loc + ')' : ''} rồi nhé!`, action: `Đã thêm lịch (${tm})` };
+          return { isUser: false, text: `Ok đã chốt "${draft.title}" ngày ${draft.date.split('-').reverse().join('/')} lúc ${tm}${loc ? ' (' + loc + ')' : ''}, đến giờ đỡ quên.`, action: `Đã thêm lịch (${tm})` };
         }
       }
 
@@ -1036,7 +1044,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       if ((l.includes('xem') || l.includes('check') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
         const sorted = [...db.schedules].sort((a,b) => (a.date + a.time).localeCompare(b.date + b.time));
         const lines = sorted.map(s => `${s.done?'✅':'•'} ${s.date.split('-').reverse().join('/')} ${s.time} — ${s.title}${s.note ? ' ('+s.note+')' : ''}`).join('\n');
-        return { isUser: false, text: sorted.length ? `Lịch hiện có của bạn (${sorted.length}):\n${lines}` : 'Lịch đang trống trơn nha bạn!' };
+        return { isUser: false, text: sorted.length ? `Lịch hiện có (${sorted.length}):\n${lines}` : 'Lịch trống trơn, chưa có kèo nào hết :))' };
       }
 
       // 3. Check Media ideas offline
@@ -1108,7 +1116,7 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         const idx = db.schedules.findIndex(s => s.id === target.id);
         const removed = db.schedules.splice(idx, 1)[0];
         toast(`Đã xóa "${removed.title}"`, () => db.schedules.splice(idx, 0, removed));
-        return { isUser: false, text: `Đã xóa lịch "${removed.title}" (${removed.date.split('-').reverse().join('/')}) rồi nhé!`, action: `Đã xóa lịch: ${removed.title}` };
+        return { isUser: false, text: `Đã xóa "${removed.title}" (${removed.date.split('-').reverse().join('/')}). Xóa nhầm thì bấm Hoàn tác ở trên nhé.`, action: `Đã xóa lịch: ${removed.title}` };
       }
 
       // 8. Create Plan offline ("Tạo plan cuối tuần gồm dọn phòng, edit clip")
@@ -1204,23 +1212,23 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
         const cleanTitle = cleanScheduleTitle(text);
         if (!parsedTime) {
           ui.pendingScheduleDraft = { date: parsedDate, title: cleanTitle };
-          return { isUser: false, text: `Ok bạn ơi, lịch "${cleanTitle}" ngày ${parsedDate.split('-').reverse().join('/')} nhưng bạn chưa nói mấy giờ và ở đâu nè! Nhắn giờ + địa điểm (vd: "19h30 ở Quận 1") để mình lưu chuẩn nhé.` };
+          return { isUser: false, text: `Note lịch "${cleanTitle}" ngày ${parsedDate.split('-').reverse().join('/')} rồi, nma chưa thấy nói mấy giờ với ở đâu :)) Nhắn giờ + địa điểm (vd: "19h30 ở Quận 1") để mình chốt luôn cho chuẩn.` };
         }
         db.schedules.push({ id: Date.now(), date: parsedDate, time: parsedTime, category: 'Cá nhân', priority: 'Bình thường', repeat: 'Không lặp', title: cleanTitle, note: locNote, done: false });
-        return { isUser: false, text: `Chốt kèo! Đã đặt "${cleanTitle}" vào ${parsedDate.split('-').reverse().join('/')} lúc ${parsedTime}${locNote ? ' (' + locNote + ')' : ''}.`, action: `Đã thêm lịch (${parsedTime})` };
+        return { isUser: false, text: `Ok đã lưu "${cleanTitle}" vào ${parsedDate.split('-').reverse().join('/')} lúc ${parsedTime}${locNote ? ' (' + locNote + ')' : ''}.`, action: `Đã thêm lịch (${parsedTime})` };
       }
 
       // 13. Ask for ideas / tips offline
       if (l.includes('gợi ý') || l.includes('ý tưởng') || l.includes('làm sao') || l.includes('thói quen') || l.includes('quản lý thời gian')) {
         return {
           isUser: false,
-          text: `Gợi ý nhanh cho bạn áp dụng ngay trong TheoVong:\n1. Quy tắc 3 việc cốt lõi: Mỗi sáng chọn tối đa 3 việc quan trọng nhất trong tab Kế hoạch.\n2. Khối thời gian (Time-blocking): Đặt lịch cố định cho việc tập trung sâu (90 phút) và nghỉ ngắn.\n3. Vòng lặp sáng 20 phút: Uống nước → không lướt MXH 15p đầu → tick Thói quen.\n\n💡 Bạn có thể nhắn "Thêm thói quen uống nước" hoặc vào Cài đặt (⚙️) dán Gemini API Key để mình tư vấn chuyên sâu hơn theo hồ sơ riêng của bạn!`
+          text: `Note nhanh mấy cái thực tế, đỡ màu mè lý thuyết:\n- Chốt tối đa 3 việc quan trọng nhất trong ngày ở tab Kế hoạch -> làm xong 3 cái đó là coi như được việc.\n- Gom việc cần focus vào 1 khung 60-90p, đặt thẳng vào Lịch cho đỡ bị mấy thứ linh tinh cắt ngang.\n- Sáng dậy đừng ôm điện thoại lướt ngay :)) Làm 1 cốc nước rồi tick Thói quen trước cho tỉnh.\n\n(Cần phân tích sâu hơn theo case cụ thể thì dán Gemini API Key trong Cài đặt nhé)`
         };
       }
 
       return {
         isUser: false,
-        text: 'Mình đang chạy chế độ Offline thông minh — bạn có thể ra lệnh:\n• "Tổng kết hôm nay có gì?"\n• "Đặt lịch họp nhóm 10h ngày 08/12 ở Công ty"\n• "Tạo plan cuối tuần gồm dọn phòng, edit clip"\n• "Thêm thói quen đọc sách 20 phút"\n• "Ghi chú mua quà sinh nhật"\n\nHoặc vào Cài đặt (⚙️) dán Gemini API Key miễn phí để mở khóa AI trò chuyện & đọc ảnh/file!'
+        text: 'Đang chạy Offline nên mình xử lý gọn mấy lệnh này trước:\n- "Tổng kết hôm nay có gì?"\n- "Đặt lịch họp nhóm 10h ngày 08/12 ở Công ty"\n- "Tạo plan cuối tuần gồm dọn phòng, edit clip"\n- "Thêm thói quen đọc sách 20 phút"\n- "Ghi chú mua sạc dự phòng"\n\nMuốn nói chuyện sâu hoặc phân tích ảnh/file thì vào Cài đặt (⚙️) dán Gemini API Key là full công lực.'
       };
     }
 

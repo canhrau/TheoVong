@@ -617,9 +617,9 @@
 
     async function callGeminiAI(userText, atts) {
       const p = db.profile;
-      const scheduleTxt = db.schedules.slice(0, 30).map(s => `- ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.repeat}) ${s.title}${s.note?' — '+s.note:''}`).join('\n') || '(Trống)';
-      const planTxt = db.plans.slice(0, 15).map(x => `- ${x.title}: ${x.checklist.filter(c=>!c.done).map(c=>c.text).join(', ')}`).join('\n') || '(Trống)';
-      const mediaTxt = db.mediaIdeas.slice(0, 20).map(v => `- [${v.platform} • ${v.status}] ${v.title}`).join('\n') || '(Trống)';
+      const scheduleTxt = db.schedules.slice(0, 40).map(s => `- [id:${s.id}] ${s.date} ${s.time} [${s.done?'Xong':'Chưa'}] (${s.repeat}) ${s.title}${s.note?' — '+s.note:''}`).join('\n') || '(Trống)';
+      const planTxt = db.plans.slice(0, 20).map(x => `- [id:${x.id}] ${x.title}: ${x.checklist.filter(c=>!c.done).map(c=>c.text).join(', ')}`).join('\n') || '(Trống)';
+      const mediaTxt = db.mediaIdeas.slice(0, 25).map(v => `- [id:${v.id}] [${v.platform} • ${v.status}] ${v.title}`).join('\n') || '(Trống)';
       const socialTxt = db.socials.slice(0, 15).map(a => `- ${a.platform}: ${a.name} (${a.username})`).join('\n') || '(Trống)';
 
       const systemPrompt = `Bạn tên "Sai vặt" — trợ lý cá nhân kiêm Marketeer thực chiến trong app "Theo Vong".
@@ -637,12 +637,13 @@ QUY TẮC CỐT LÕI (BẮT BUỘC TUÂN THỦ 100%):
    - Nếu người dùng bảo "đặt lịch đi ăn ngày 20/12" nhưng chưa nói giờ hoặc địa điểm → để "actions": [] và hỏi lại ngắn gọn ("Mấy giờ và ở đâu vậy bạn?"). Chỉ tạo "add_schedule" khi đã đủ thông tin (hoặc người dùng bảo tùy).
 4. PHÂN LOẠI Ý ĐỊNH:
    - Hỏi / xem / check dữ liệu → đọc từ DỮ LIỆU THẬT, để "actions": [].
-   - Thêm / lưu / đồng bộ (đủ thông tin) → trả về action trong "actions".
+   - Thêm / lưu / đồng bộ (đủ thông tin) → trả về action thêm mới trong "actions".
+   - XÓA / SỬA / ĐÁNH DẤU XONG ("xóa lịch ăn nhà hàng 24/12", "đổi giờ lịch...", "xóa kế hoạch...", "xóa ý tưởng..."): Bạn CÓ ĐỦ QUYỀN xóa và sửa! Hãy lấy đúng "targetId" từ [id:...] trong DỮ LIỆU THẬT (kèm "title" và "date") và trả về action "delete_schedule" / "update_schedule" / "delete_plan" / "delete_video_idea".
    - Cập nhật hồ sơ → trả về "update_profile".
    - Chấm điểm content / trò chuyện → để "actions": [].
 
 BẮT BUỘC trả về JSON hợp lệ (không bọc \`\`\`json):
-{"reply":"...","actions":[{"type":"add_schedule"|"add_plan"|"add_video_idea"|"update_profile","title":"...","note":"địa điểm / ghi chú","date":"YYYY-MM-DD","time":"HH:mm","repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
+{"reply":"...","actions":[{"type":"add_schedule"|"update_schedule"|"delete_schedule"|"add_plan"|"delete_plan"|"add_video_idea"|"delete_video_idea"|"update_profile","targetId":"id từ [id:...] nếu sửa/xóa","title":"...","note":"địa điểm / ghi chú","date":"YYYY-MM-DD","time":"HH:mm","done":false,"repeat":"Không lặp"|"Hàng ngày"|"Hàng tuần"|"Hàng năm","checklist":["..."],"hook":"...","script":"...","platform":"TikTok"|"Instagram"|"YouTube"|"Facebook","profileName":"...","profileAge":"...","profileJob":"...","profileLocation":"...","profileRelationship":"...","profileStyleNote":"..."}]}
 
 Hôm nay: ${todayISO}.
 Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'}, Nghề=${p.job||'chưa ghi'}, Khu vực=${p.location||'chưa ghi'}, Quan hệ=${p.relationship}, Kỷ niệm=${p.anniversary||'chưa ghi'}, Ghi chú cá nhân=${p.styleNote||'chưa ghi'}.
@@ -692,14 +693,50 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       }
       for (const a of actions) {
         if (a.type === 'add_schedule') {
-          db.schedules.push({ id: Date.now()+Math.random(), date: a.date || todayISO, time: a.time || '09:00', category: 'Cá nhân', repeat: a.repeat || 'Không lặp', title: a.title || 'Lịch mới', note: a.note || '', done: false });
+          db.schedules.push({ id: Date.now()+Math.floor(Math.random()*1000), date: a.date || todayISO, time: a.time || '09:00', category: 'Cá nhân', repeat: a.repeat || 'Không lặp', title: a.title || 'Lịch mới', note: a.note || '', done: false });
           logs.push('Đã thêm lịch: ' + (a.title || 'Lịch mới'));
+        } else if (a.type === 'delete_schedule') {
+          const idx = db.schedules.findIndex(s =>
+            (a.targetId && String(s.id) === String(a.targetId)) ||
+            (a.title && norm(s.title).includes(norm(a.title)) && (!a.date || s.date === a.date)) ||
+            (a.date && !a.title && s.date === a.date)
+          );
+          if (idx >= 0) {
+            const removed = db.schedules.splice(idx, 1)[0];
+            logs.push('Đã xóa lịch: ' + removed.title);
+          }
+        } else if (a.type === 'update_schedule') {
+          const item = db.schedules.find(s =>
+            (a.targetId && String(s.id) === String(a.targetId)) ||
+            (a.title && norm(s.title).includes(norm(a.title)))
+          );
+          if (item) {
+            if (a.title) item.title = a.title;
+            if (a.date) item.date = a.date;
+            if (a.time) item.time = a.time;
+            if (a.note !== undefined && a.note !== null && a.note !== '') item.note = a.note;
+            if (a.repeat) item.repeat = a.repeat;
+            if (typeof a.done === 'boolean') item.done = a.done;
+            logs.push('Đã sửa lịch: ' + item.title);
+          }
         } else if (a.type === 'add_plan') {
-          db.plans.unshift({ id: Date.now()+Math.random(), type: 'Kế hoạch', pinned: false, title: a.title || 'Kế hoạch mới', content: a.note || '', checklist: (a.checklist||[]).map(t=>({text:t,done:false})) });
+          db.plans.unshift({ id: Date.now()+Math.floor(Math.random()*1000), type: 'Kế hoạch', pinned: false, title: a.title || 'Kế hoạch mới', content: a.note || '', checklist: (a.checklist||[]).map(t=>({text:t,done:false})) });
           logs.push('Đã tạo kế hoạch');
+        } else if (a.type === 'delete_plan') {
+          const idx = db.plans.findIndex(p => (a.targetId && String(p.id) === String(a.targetId)) || (a.title && norm(p.title).includes(norm(a.title))));
+          if (idx >= 0) {
+            const removed = db.plans.splice(idx, 1)[0];
+            logs.push('Đã xóa kế hoạch: ' + removed.title);
+          }
         } else if (a.type === 'add_video_idea') {
-          db.mediaIdeas.unshift({ id: Date.now()+Math.random(), platform: a.platform || 'TikTok', status: 'Ý tưởng', title: a.title || 'Ý tưởng mới', hook: a.hook || '', script: a.script || '', refUrl: '', images: [], mediaIds: savedMediaIds });
+          db.mediaIdeas.unshift({ id: Date.now()+Math.floor(Math.random()*1000), platform: a.platform || 'TikTok', status: 'Ý tưởng', title: a.title || 'Ý tưởng mới', hook: a.hook || '', script: a.script || '', refUrl: '', images: [], mediaIds: savedMediaIds });
           logs.push('Đã lưu vào Media' + (savedMediaIds.length ? ` (${savedMediaIds.length} tệp)` : ''));
+        } else if (a.type === 'delete_video_idea') {
+          const idx = db.mediaIdeas.findIndex(v => (a.targetId && String(v.id) === String(a.targetId)) || (a.title && norm(v.title).includes(norm(a.title))));
+          if (idx >= 0) {
+            const removed = db.mediaIdeas.splice(idx, 1)[0];
+            logs.push('Đã xóa Media: ' + removed.title);
+          }
         } else if (a.type === 'update_profile') {
           if (a.profileName) db.profile.name = a.profileName;
           if (a.profileAge) db.profile.age = a.profileAge;
@@ -752,6 +789,21 @@ Hồ sơ chủ nhân: Tên=${p.name||'chưa ghi'}, Tuổi=${p.age||'chưa ghi'},
       if ((l.includes('xem') || l.includes('bận gì') || l.includes('có lịch')) && (l.includes('lịch') || l.includes('tuần') || l.includes('hôm nay'))) {
         const lines = db.schedules.map(s => `${s.done?'✅':'•'} ${s.date.split('-').reverse().join('/')} ${s.time} — ${s.title}`).join('\n');
         return { isUser: false, text: db.schedules.length ? `Lịch hiện có của bạn đây:\n${lines}` : 'Lịch trống trơn nha bro, tranh thủ cook thêm content đi!' };
+      }
+
+      // 1b. Delete schedule offline
+      if ((l.includes('xóa') || l.includes('xoá') || l.includes('hủy') || l.includes('huỷ')) && l.includes('lịch')) {
+        const dt = parseDateFromText(l);
+        const key = norm(text.replace(/xóa|xoá|hủy|huỷ|lịch trình|lịch|đi|giúp|mình|tôi|ngày|\d{1,2}[\/\-]\d{1,2}/gi, '')).trim();
+        const idx = db.schedules.findIndex(s =>
+          (dt && s.date === dt && (!key || norm(s.title).includes(key))) ||
+          (key && norm(s.title).includes(key))
+        );
+        if (idx >= 0) {
+          const removed = db.schedules.splice(idx, 1)[0];
+          return { isUser: false, text: `Đã xóa lịch "${removed.title}" (${removed.date.split('-').reverse().join('/')}) rồi nhé!`, action: `Đã xóa lịch: ${removed.title}` };
+        }
+        return { isUser: false, text: 'Mình không tìm thấy lịch nào khớp với mô tả đó trong danh sách hiện tại.' };
       }
 
       // 2. Media upload via chat

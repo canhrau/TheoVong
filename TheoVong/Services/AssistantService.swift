@@ -6,7 +6,7 @@ struct AssistantActionResponse: Codable {
 }
 
 struct AssistantAction: Codable {
-    var type: String // add_schedule, complete_schedule, add_plan, add_video_idea, add_social_account, update_profile
+    var type: String // add_schedule, delete_schedule, complete_schedule, add_plan, delete_plan, add_video_idea, delete_video_idea, add_social_account, update_profile
     var title: String?
     var note: String?
     var isoDate: String?
@@ -194,8 +194,8 @@ final class AssistantService {
            -> TUYỆT ĐỐI để "actions": [] (KHÔNG được tạo mục mới khi người dùng chỉ đang hỏi/xem!).
         2. NHÓM THÊM / LƯU / ĐỒNG BỘ ("nhắc mình...", "đặt lịch...", "lưu ý tưởng...", "ném vào ý tưởng", "tạo plan...", "đồng bộ file vào lịch"):
            -> Trả về các action tạo mới tương ứng trong "actions".
-        3. NHÓM CẬP NHẬT ("đổi tình trạng quan hệ...", "mình chuyển sang...", "đánh dấu xong lịch..."):
-           -> Trả về "update_profile" hoặc "complete_schedule" trong "actions".
+        3. NHÓM XÓA / CẬP NHẬT ("xóa lịch...", "đổi tình trạng quan hệ...", "đánh dấu xong lịch..."):
+           -> Bạn CÓ ĐỦ QUYỀN xóa và sửa! Trả về "delete_schedule", "delete_plan", "delete_video_idea", "complete_schedule", hoặc "update_profile" trong "actions".
         4. NHÓM TRÒ CHUYỆN / TƯ VẤN / CHẤM ĐIỂM Ý TƯỞNG:
            -> TUYỆT ĐỐI để "actions": []. Chỉ trò chuyện, góp ý đúng chất Marketeer bạn thân.
 
@@ -204,7 +204,7 @@ final class AssistantService {
           "reply": "Câu trả lời tự nhiên bằng tiếng Việt",
           "actions": [
             {
-              "type": "add_schedule" | "complete_schedule" | "add_plan" | "add_video_idea" | "add_social_account" | "update_profile",
+              "type": "add_schedule" | "delete_schedule" | "complete_schedule" | "add_plan" | "delete_plan" | "add_video_idea" | "delete_video_idea" | "add_social_account" | "update_profile",
               "title": "Tiêu đề ngắn gọn (hoặc từ khóa tiêu đề lịch cần đánh dấu xong)",
               "note": "Ghi chú thêm",
               "isoDate": "ISO8601 có múi giờ địa phương, ví dụ 2026-12-08T20:00:00+07:00",
@@ -348,6 +348,27 @@ final class AssistantService {
                 )
                 store.addSchedule(item)
                 scheduleCount += 1
+
+            case "delete_schedule":
+                if let key = action.title?.lowercased(), !key.isEmpty,
+                   let found = store.schedules.first(where: { $0.title.lowercased().contains(key) }) {
+                    store.deleteSchedule(found)
+                    logs.append("Đã xóa lịch: \(found.title)")
+                }
+
+            case "delete_plan":
+                if let key = action.title?.lowercased(), !key.isEmpty,
+                   let found = store.plans.first(where: { $0.title.lowercased().contains(key) }) {
+                    store.deletePlan(found)
+                    logs.append("Đã xóa kế hoạch: \(found.title)")
+                }
+
+            case "delete_video_idea":
+                if let key = action.title?.lowercased(), !key.isEmpty,
+                   let found = store.videoIdeas.first(where: { $0.title.lowercased().contains(key) }) {
+                    store.deleteVideoIdea(found)
+                    logs.append("Đã xóa Media: \(found.title)")
+                }
 
             case "complete_schedule":
                 if let key = action.title?.lowercased(), !key.isEmpty,
